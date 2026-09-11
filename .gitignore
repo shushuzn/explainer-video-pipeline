@@ -1,0 +1,18 @@
+# 中间产物与成片（由 explain.py 生成，不入库）
+build/
+*.mp4
+*.mp3
+*.png
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 编辑器与系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
