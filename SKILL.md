@@ -6,6 +6,9 @@ agent_created: true
 
 # 讲解视频生产链路（数据驱动）
 
+> 开源仓库（脚本与文档的源头）：https://github.com/shushuzn/explainer-video-pipeline
+> 本地技能目录 `~/.workbuddy/skills/explainer-video-pipeline/` 与仓库保持同步；改动先落仓库再回同步。
+
 ## 何时用 / 何时不用
 
 - **用**：交付物是「把一件事讲清楚」的视频，需要公式准确、旁白可控、分页推进。
@@ -19,14 +22,23 @@ agent_created: true
 
 ```bash
 python ~/.workbuddy/skills/explainer-video-pipeline/templates/explain.py spec.json
+#   --only check    只校验规格，不产出文件
 #   --only render   只渲染页面+封面（快速迭代版式）
 #   --only voice    只合成旁白
 #   --only build    用已有旁白合成成片
 ```
 
+脚本自带三层保护，出错时会直接给出可执行的补救命令，不用猜：
+
+- **`--only check`**：校验布局名、图表名、每页 `narration` 是否缺失，errors 阻断、warnings 提示。
+- **依赖预检**：缺 `ffmpeg` / `ffprobe` / `edge-tts` 时打印对应平台的安装命令后退出，不抛原始异常。
+- **中文字体自动探测**：按 `Microsoft YaHei → PingFang SC → Hiragino Sans GB → Noto Sans CJK SC → …` 顺序选，可用 spec 的 `font` 字段指定；选用结果会打印出来。
+
 - 依赖：Python 托管 venv `C:\Users\35234\.workbuddy\binaries\python\envs\default`（`matplotlib` + `edge-tts` + `Pillow`）；`ffmpeg` / `ffprobe` 在 PATH 上。
 - **离线 SAPI TTS 不可用**（`Add-Type` 与 `New-Object -ComObject` 被安全策略拦截），不要再试。
-- **该环境 Git Bash 极简**：`rm` / `grep` / `head` / `tail` 都不存在。删文件用 PowerShell `Remove-Item`，文本过滤在 Python 里做。
+- **该环境 Git Bash 极简**：`rm` / `grep` / `head` / `tail` / `ls` 都不存在。删文件用 PowerShell `Remove-Item`，文本过滤在 Python 里做。
+- **git 推送要走环境变量里的代理**：全局 `http.proxy` 是 `http://127.0.0.1:7897`（Clash），未运行时 push 报 `Failed to connect over proxy`。先测端口，再用可用的那个覆盖：`git -c http.proxy=http://127.0.0.1:56082 -c https.proxy=http://127.0.0.1:56082 push`。不要改全局配置。
+- `gh` 不在 bash 的默认 PATH 里，完整路径 `/c/Program Files/GitHub CLI/gh`；`gh auth status` 可确认登录态。
 - 输出落在 spec 所在目录：`build/frames/pageN.png`、`build/audio/pageN.mp3`、`build/cover.png`、`build/segments/`、`<project>.mp4`。
 
 ## 规格文件（JSON）
@@ -74,7 +86,9 @@ python ~/.workbuddy/skills/explainer-video-pipeline/templates/explain.py spec.js
 `{"t": "文本", "size": 18, "hl": true, "strong": true, "math": true, "gap": 0.05}`
 - `hl` → 金色强调；`strong` → 亮色正文；`math` → glow 色；`gap` → 到下一项的间距。
 
-完整可运行示例见 `templates/example.json`（Feller 边界条件，8 页）。
+完整可运行示例（两份，覆盖了不同的布局组合）：
+- `templates/example.json` —— Feller 边界条件，8 页，成片 356 秒
+- `templates/example-krylov.json` —— 奇异漂移热方程的内点不连续解，4 页，成片 91 秒
 
 ## 排版硬约束（都是实际踩出来的）
 
