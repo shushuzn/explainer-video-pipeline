@@ -48,7 +48,7 @@ def static_checks():
     for path in ROOT.rglob("*"):
         if not path.is_file() or path.suffix in BINARY_SUFFIX:
             continue
-        if "frames" in path.parts or "preview" in path.parts or "__pycache__" in path.parts:
+        if any(part in (".git", "frames", "preview", "__pycache__") for part in path.parts):
             continue
         if path.name == "check_project.py":
             continue

@@ -121,6 +121,6 @@ python3 tools/render_covers.py
 ## 说明与限制
 
 - 画面、旁白、字幕、封面、SVG 源码与 MP4 metadata 不包含参考项目名称；参考项目说明仅记录在 README。
-- 画面与动画参考 Qwen-SVG 公开的纯代码 SVG 表征思路；公开仓库未提供本地语音生成模型/权重。官方示例里的角色声音是模型直接生成的示例音频，本项目则用 TTS 生成旁白后再编码进 SVG，因此音色不是“叮当猫”，而是固定女声。
+- 画面与动画参考 Qwen-SVG 公开的纯代码 SVG 表征思路。官方目前只公开了 README、技术报告与演示 SVG/视频，没有公开模型权重、推理代码或公共 API，因此不存在本项目可调用或复现的“Qwen-SVG 模型”；官方演示里的叮当猫声音只是作者展示的样例，不是本项目能生成的音色。本项目实际复用的是 CodeAudio 的 `<cosine>/<band>` 轨道格式与浏览器解码思路，旁白由 TTS 生成后再编码进 SVG，为固定女声。
 - CodeAudio 当前使用 24 kHz / q63 高精度配置，重建 SNR 约 32 dB；解码器仍兼容官方 q9 文件。当前实现需要 Chromium 渲染，主 SVG 与测试页约 13.4 MB。
 - `tools/build_svg.py` 当前绑定了这条 13 场景数学视频的内容与版式；更换主题需要改写 `script.json`、`src/anim.js` 和 `build_svg.py` 中的场景绘制。
