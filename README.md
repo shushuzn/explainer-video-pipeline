@@ -73,8 +73,8 @@ explainer-video-pipeline/
 
 - 旁白：`edge-tts`，`zh-CN-XiaoxiaoNeural`，语速 +2%，逐场景生成并缓存 `scene_*.mp3/.wav`
 - 配乐/音效：`numpy` 原创合成，混音到 48 kHz 立体声 `audio/mix.wav`
-- CodeAudio：16 kHz、hop=128、每帧全局 top-128 系数、每语音频段保留 8 个强系数
-- 轨道：13 条，总字节约 7.29 MB，Python 侧重建 SNR 约 21.48–21.84 dB
+- CodeAudio：24 kHz、hop=384（32 ms 窗 / 16 ms 步进）、每帧全局 top-224 系数、每个频段至少保留 16 个强系数，qmax=63 平方门限量化为 `mdct-r24000-h384-q63-legacybg`
+- 轨道：13 条，总字节约 13.25 MB，Python 侧重建 SNR 约 32.17–33.17 dB；解码器同时兼容官方参考件的 q9 配置
 - `src/voice_test.svg`：Web Audio API 播放解码结果；主 SVG 与测试页均不引用外部音频文件
 
 ## 重新生成
@@ -121,6 +121,6 @@ python3 tools/render_covers.py
 ## 说明与限制
 
 - 画面、旁白、字幕、封面、SVG 源码与 MP4 metadata 不包含参考项目名称；参考项目说明仅记录在 README。
-- 画面与动画参考 Qwen-SVG 公开的纯代码 SVG 表征思路；公开仓库未提供本地语音生成模型/权重，CodeAudio 在本项目中是把已有旁白编码进 SVG 的载体，不是新的 TTS 模型。
-- CodeAudio 采用 q9 系数量化（16 kHz），听感仍有压缩感；当前实现需要 Chromium 渲染，主 SVG 与测试页约 7.1 MB。
+- 画面与动画参考 Qwen-SVG 公开的纯代码 SVG 表征思路；公开仓库未提供本地语音生成模型/权重。官方示例里的角色声音是模型直接生成的示例音频，本项目则用 TTS 生成旁白后再编码进 SVG，因此音色不是“叮当猫”，而是固定女声。
+- CodeAudio 当前使用 24 kHz / q63 高精度配置，重建 SNR 约 32 dB；解码器仍兼容官方 q9 文件。当前实现需要 Chromium 渲染，主 SVG 与测试页约 13.4 MB。
 - `tools/build_svg.py` 当前绑定了这条 13 场景数学视频的内容与版式；更换主题需要改写 `script.json`、`src/anim.js` 和 `build_svg.py` 中的场景绘制。

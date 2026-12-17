@@ -39,10 +39,13 @@
     const length = integer(track.getAttribute("samples"), 1, 1_440_000);
     const seconds = track.getAttribute("duration") || "";
     const profile = track.getAttribute("profile") || "";
-    const hop = Number(/^mdct-r(?:16000|24000)-h(\d+)-q9-legacybg$/.exec(profile)?.[1]);
+    const profileMatch = /^mdct-r(?:16000|24000)-h(\d+)-q(\d+)-legacybg$/.exec(profile);
+    const hop = Number(profileMatch?.[1]);
+    const qmax = Number(profileMatch?.[2]);
     const noiseGain = Number(track.getAttribute("noiseGain"));
     const peakLimit = Number(track.getAttribute("peak"));
     if (![16000, 24000].includes(rate) || !HOPS.has(hop) ||
+        !Number.isInteger(qmax) || qmax < 9 || qmax > 255 ||
         !profile.startsWith(`mdct-r${rate}-`) ||
         !/^(?:0|[1-9]\d*)(?:\.\d+)?s$/.test(seconds) ||
         Math.abs(parseFloat(seconds) * rate - length) > 0.002 ||
@@ -102,7 +105,7 @@
             throw new Error("Invalid CodeAudio bin span");
           }
           values.forEach((value, offset) => {
-            bins[t * hop + first + offset] = integer(value, -9, 9);
+            bins[t * hop + first + offset] = integer(value, -qmax, qmax);
           });
         }
       }
@@ -136,7 +139,7 @@
         return low + (high - low) * (t - start) / (end - start);
       });
     });
-    return { rate, length, hop, frameCount, bins, gains, hzEdges, noise, noiseGain, peakLimit, rowCount };
+    return { rate, length, hop, qmax, frameCount, bins, gains, hzEdges, noise, noiseGain, peakLimit, rowCount };
   }
 
   function getRenderer(hop) {
@@ -163,7 +166,7 @@
   }
 
   function synthesize(params) {
-    const { rate, length, hop, frameCount, bins, gains, hzEdges, noise, noiseGain, peakLimit } = params;
+    const { rate, length, hop, qmax, frameCount, bins, gains, hzEdges, noise, noiseGain, peakLimit } = params;
     const renderer = getRenderer(hop);
     const bases = renderer.bases;
     const width = renderer.width;
@@ -177,7 +180,7 @@
       for (let k = 0; k < hop; k += 1) {
         const q = bins[offset + k];
         if (q) {
-          amplitudes[k] = Math.sign(q) * scale * Math.pow(Math.abs(q) / 9, 2);
+          amplitudes[k] = Math.sign(q) * scale * Math.pow(Math.abs(q) / qmax, 2);
           any = true;
         } else {
           amplitudes[k] = 0;
