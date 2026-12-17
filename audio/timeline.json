@@ -1,0 +1,278 @@
+{
+  "total": 225.784,
+  "fps": 24,
+  "width": 1920,
+  "height": 1080,
+  "scenes": [
+    {
+      "id": "title",
+      "index": 0,
+      "start": 0.0,
+      "duration": 11.164,
+      "voice_start": 0.65,
+      "voice_duration": 9.264,
+      "caption_switch": 2.5137,
+      "beats": {
+        "title": 0.749,
+        "shell": 5.4049
+      },
+      "voice": "如果两个幂不一样大，多出来的那一块，究竟长什么样？今天，我们只盯住图边理想的符号—普通差模。",
+      "captions": [
+        "如果两个幂不一样大",
+        "多出来的那一块，究竟长什么样？"
+      ],
+      "label": "开场 / 差模"
+    },
+    {
+      "id": "graph",
+      "index": 1,
+      "start": 11.164,
+      "duration": 15.536,
+      "voice_start": 11.414,
+      "voice_duration": 14.136,
+      "caption_switch": 2.6887,
+      "beats": {
+        "graph": 0.349,
+        "ideal": 2.6887,
+        "powers": 10.348
+      },
+      "voice": "设 G 是一个简单图。边理想 I(G)，由每条边对应的平方自由单项式 x_i x_j 生成。我们要比较它的 t 阶普通幂，和 t 阶符号幂。",
+      "captions": [
+        "设 G 是一个简单图",
+        "边理想 I(G) 由边对应的单项式 x_i x_j 生成"
+      ],
+      "label": "01 / 边理想"
+    },
+    {
+      "id": "definition",
+      "index": 2,
+      "start": 26.7,
+      "duration": 18.944,
+      "voice_start": 26.95,
+      "voice_duration": 17.544,
+      "caption_switch": 11.0711,
+      "beats": {
+        "include": 0.349,
+        "define": 3.228,
+        "measure": 11.0711,
+        "zero": 14.9191
+      },
+      "voice": "普通幂总包含在符号幂里。把 t 阶符号幂除以 t 阶普通幂，得到的商模，就叫第 t 阶差模，记作 D_t。它专门度量，符号幂比普通幂大出多少；两者一致时，它整块为零。",
+      "captions": [
+        "差模 Dₜ = I(G)⁽ᵗ⁾ / I(G)ᵗ",
+        "度量符号幂比普通幂大出多少；一致时整块为零"
+      ],
+      "label": "02 / 定义 D_t"
+    },
+    {
+      "id": "sequence",
+      "index": 3,
+      "start": 45.644,
+      "duration": 18.488,
+      "voice_start": 45.894,
+      "voice_duration": 17.088,
+      "caption_switch": 9.7475,
+      "beats": {
+        "seq": 0.349,
+        "ineq": 6.0466,
+        "prove": 9.7475
+      },
+      "voice": "差模、普通幂的商环、符号幂的商环，构成一条短正合列。正则度的三段不等式，因此可以接力。要证明两个幂的正则度相等，只需证明差模的正则度，不超过符号幂商环的正则度。",
+      "captions": [
+        "0 → D_t → R/Iᵗ → R/I⁽ᵗ⁾ → 0",
+        "证明 reg Dₜ ≤ reg(R/I⁽ᵗ⁾)，就能让两边正则度相等"
+      ],
+      "label": "03 / 短正合列"
+    },
+    {
+      "id": "bound",
+      "index": 4,
+      "start": 64.132,
+      "duration": 24.802,
+      "voice_start": 64.382,
+      "voice_duration": 23.352,
+      "caption_switch": 10.5073,
+      "beats": {
+        "cycle": 0.349,
+        "neigh": 3.8294,
+        "sum": 10.5073,
+        "induct": 15.777
+      },
+      "voice": "上界以合格奇环为核心取最大值：把奇环和它的闭邻域挖掉，剩余图与奇环在不相交的变量上张成直和。符号幂的正则度可以拆开算，再对较小指数用归纳假设，得到形如 2(t 减 p) 加 1，再加上剩余图普通幂正则度的上界，p 取一到 t 减一。",
+      "captions": [
+        "合格奇环 C：挖去 C 与闭邻域 N[C]",
+        "候选上界：2(t−p)+1 + reg(剩余图普通幂)"
+      ],
+      "label": "04 / 奇环上界"
+    },
+    {
+      "id": "tools",
+      "index": 5,
+      "start": 88.934,
+      "duration": 14.984,
+      "voice_start": 89.184,
+      "voice_duration": 13.584,
+      "caption_switch": 2.898,
+      "beats": {
+        "hall": 2.898,
+        "cover": 4.3441,
+        "colon": 5.876,
+        "exchange": 8.4975,
+        "ge": 11.9044
+      },
+      "voice": "证明里反复出现五件工具：加权 Hall 匹配，加权顶点覆盖，冒号与求和对变量幂的运算，最大超额独立集之间的交换，以及图的 Gallai–Edmonds 分解。",
+      "captions": [
+        "证明工具箱",
+        "加权 Hall / 顶点覆盖 / 冒号与求和 / 超额独立集 / Gallai–Edmonds"
+      ],
+      "label": "05 / 证明工具箱"
+    },
+    {
+      "id": "three",
+      "index": 6,
+      "start": 103.918,
+      "duration": 18.872,
+      "voice_start": 104.168,
+      "voice_duration": 17.472,
+      "caption_switch": 5.6431,
+      "beats": {
+        "levels": 0.349,
+        "modules": 5.6431,
+        "support": 12.4681
+      },
+      "voice": "如果把普通幂、它的整闭包、符号幂，三个层次同时放进来，就得到三个差模：符号除以普通，符号除以整闭包，以及整闭包除以普通。后两者的互补模块，恰好支撑在第一个差模支撑的那一块上。",
+      "captions": [
+        "Iᵗ ⊆ 整闭包(Iᵗ) ⊆ I⁽ᵗ⁾",
+        "符号/普通、符号/整闭包、整闭包/普通 三个差模"
+      ],
+      "label": "06 / 三个差模"
+    },
+    {
+      "id": "witness",
+      "index": 7,
+      "start": 122.79,
+      "duration": 18.008,
+      "voice_start": 123.04,
+      "voice_duration": 16.608,
+      "caption_switch": 9.4289,
+      "beats": {
+        "single": 0.349,
+        "q": 1.9422,
+        "pair": 9.4289
+      },
+      "voice": "精确见证长这样：在第 q 层，长度恰好为 2q 减 1 的诱导奇环，给出同时分裂的分次直和项。换到整闭包除以普通这个商，见证换成一对分离的诱导奇环，总长恰好为 2q。",
+      "captions": [
+        "第 q 层：长度 2q−1 的诱导奇环 → 分次直和项",
+        "整闭包/普通：一对分离奇环，总长 2q"
+      ],
+      "label": "07 / 精确见证"
+    },
+    {
+      "id": "first",
+      "index": 8,
+      "start": 140.798,
+      "duration": 13.568,
+      "voice_start": 141.048,
+      "voice_duration": 12.168,
+      "caption_switch": 2.8,
+      "beats": {
+        "first": 0.349,
+        "split": 2.1995,
+        "betti": 3.8539,
+        "cm": 5.5819,
+        "fall": 7.3946
+      },
+      "voice": "在首次非零的这一层，可以得到完全分解、Betti 多项式，以及 Cohen–Macaulay 判据。结构一旦落到具体奇环上，就不再是一团抽象的不等式。",
+      "captions": [
+        "首次非零层",
+        "完全分解 · Betti 多项式 · Cohen–Macaulay 判据"
+      ],
+      "label": "08 / 首次非零层"
+    },
+    {
+      "id": "cm",
+      "index": 9,
+      "start": 154.366,
+      "duration": 19.592,
+      "voice_start": 154.616,
+      "voice_duration": 18.192,
+      "caption_switch": 7.1985,
+      "beats": {
+        "delete": 1.6358,
+        "dom": 3.8172,
+        "deleted": 6.8186,
+        "iff": 11.3162,
+        "depth": 13.8284
+      },
+      "voice": "更统一地说：删掉二部图连通分量后，每个诱导奇环都必须支配剩余图；而且被删掉的分量，只能是孤立点，或者单边。这个条件同时必要且充分，并由此在有限层支配假设下，给出深度的公式。",
+      "captions": [
+        "删去二部图分量 → 每个诱导奇环支配剩余图",
+        "被删分量只能是孤立点或单边；充要条件 → 深度公式"
+      ],
+      "label": "09 / 统一 CM 准则"
+    },
+    {
+      "id": "local",
+      "index": 10,
+      "start": 173.958,
+      "duration": 23.264,
+      "voice_start": 174.208,
+      "voice_duration": 21.864,
+      "caption_switch": 6.6225,
+      "beats": {
+        "local": 0.349,
+        "firstlayer": 6.6225,
+        "compare": 10.1642,
+        "closure": 13.7181,
+        "poly": 17.1985
+      },
+      "voice": "再看局部：固定坐标素理想，用残余图的挠性表达局部挠长度。第一层的局部贡献，可以数最大独立集；三个模的局部长度主项还能相互比较。整闭包差模的局部长度可以卷积算出，它的渐近多项式，次数和首项系数都有有限公式。",
+      "captions": [
+        "局部挠长度 ↔ 残余图的挠性",
+        "第一层数最大独立集；整闭包差模 → 卷积 → 渐近多项式"
+      ],
+      "label": "10 / 局部挠长度"
+    },
+    {
+      "id": "edge",
+      "index": 11,
+      "start": 197.222,
+      "duration": 15.944,
+      "voice_start": 197.472,
+      "voice_duration": 14.544,
+      "caption_switch": 3.0451,
+      "beats": {
+        "edge": 1.1456,
+        "copies": 3.0451,
+        "ass": 6.5,
+        "persist": 9.6617
+      },
+      "voice": "最后，同时沿一条边乘上去，可以把每一层嵌入下一层余项的多份拷贝，由此得到伴随素集合的持久性。某些坏位置一旦出现，就只能在更高的层里持续存在。",
+      "captions": [
+        "沿一条边同时相乘",
+        "逐层嵌入多份拷贝 → 伴随素集合的持久性"
+      ],
+      "label": "11 / 边乘法"
+    },
+    {
+      "id": "closing",
+      "index": 12,
+      "start": 213.166,
+      "duration": 12.618,
+      "voice_start": 213.416,
+      "voice_duration": 10.968,
+      "caption_switch": 7.7867,
+      "beats": {
+        "problem": 0.349,
+        "module": 7.7867,
+        "land": 8.902
+      },
+      "voice": "所以，差模把两个幂是否相等的问题，化成只依赖诱导子图与奇环位置的比较。从模出发，最后落回图上的奇环。",
+      "captions": [
+        "把两个幂是否相等，化成图上的比较",
+        "从模出发，落回图上的奇环"
+      ],
+      "label": "收束 / 从模到图"
+    }
+  ]
+}

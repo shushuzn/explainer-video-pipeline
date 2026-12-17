@@ -1,18 +1,25 @@
-# 中间产物与成片（由 explain.py 生成，不入库）
-build/
-*.mp4
-*.mp3
-*.png
-*.log
-
-# Python
+# Python caches and virtual environments
 __pycache__/
 *.py[cod]
 .venv/
 venv/
 
-# 编辑器与系统
-.vscode/
-.idea/
+# Rendered frames and preview contact sheets
+frames/
+preview/
+
+# Pre-production and intermediate audio
+audio/scene_*.mp3
+audio/scene_*.wav
+audio/bounds_*.json
+audio/mix.wav
+
+# Decoded intermediate WAV; release MP4 is built from this transient file
+output/svg_audio.wav
+
+# Byte-identical duplicate release copy
+output/final_svg_voice.mp4
+
+# OS metadata
 .DS_Store
 Thumbs.db
