@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
-CODEDIR = ROOT / "audio" / "codeaudio"
+CODEDIR = ROOT / "build" / "tracks"
 INDEX = CODEDIR / "index.json"
 DEFAULT_RATE = 24000
 DEFAULT_HOP = 384
@@ -199,13 +199,13 @@ def _synthesize_python(q: np.ndarray, gains_int: np.ndarray, length: int, hop: i
 def build_tracks(root: Path = ROOT, force: bool = False, top_k: int = DEFAULT_TOP_K,
                  qmax: int = DEFAULT_QMAX) -> dict:
     root = Path(root)
-    timeline = json.loads((root / "audio" / "timeline.json").read_text(encoding="utf-8"))
-    mix = root / "audio" / "mix.wav"
-    out_dir = root / "audio" / "codeaudio"
+    timeline = json.loads((root / "build" / "timeline.json").read_text(encoding="utf-8"))
+    mix = root / "build" / "mix.wav"
+    out_dir = root / "build" / "tracks"
     out_dir.mkdir(parents=True, exist_ok=True)
     index_path = out_dir / "index.json"
     if not force and index_path.exists():
-        if index_path.stat().st_mtime >= max(mix.stat().st_mtime, (root / "audio" / "timeline.json").stat().st_mtime):
+        if index_path.stat().st_mtime >= max(mix.stat().st_mtime, (root / "build" / "timeline.json").stat().st_mtime):
             return json.loads(index_path.read_text(encoding="utf-8"))
 
     rate = DEFAULT_RATE
@@ -225,7 +225,7 @@ def build_tracks(root: Path = ROOT, force: bool = False, top_k: int = DEFAULT_TO
         tracks.append(stats)
         cursor = end
     index = {
-        "source": "audio/mix.wav",
+        "source": "build/mix.wav",
         "source_role": "encoder preprocessing only; final MP4 audio comes from the SVG CodeAudio decode",
         "rate": rate,
         "hop": DEFAULT_HOP,
@@ -244,14 +244,14 @@ def build_tracks(root: Path = ROOT, force: bool = False, top_k: int = DEFAULT_TO
 
 def load_tracks(root: Path = ROOT) -> list[dict]:
     root = Path(root)
-    index_path = root / "audio" / "codeaudio" / "index.json"
+    index_path = root / "build" / "tracks" / "index.json"
     if not index_path.exists():
         build_tracks(root)
     index = json.loads(index_path.read_text(encoding="utf-8"))
     out = []
     for t in index["tracks"]:
         t = dict(t)
-        t["xml"] = (root / "audio" / "codeaudio" / t["file"]).read_text(encoding="utf-8")
+        t["xml"] = (root / "build" / "tracks" / t["file"]).read_text(encoding="utf-8")
         out.append(t)
     return out
 

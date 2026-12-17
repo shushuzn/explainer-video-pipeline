@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Static and DOM checks for the math explainer project."""
+"""Stage 4 - verify: static + Chromium DOM checks, then decode SVG audio to build/svg_audio.wav."""
 import argparse
+import base64
+import wave
 import json
 import re
 import xml.etree.ElementTree as ET
@@ -12,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SVG = ROOT / "src" / "math_discrepancy.svg"
 VOICE_SVG = ROOT / "src" / "voice_test.svg"
 ANIM = ROOT / "src" / "anim.js"
-TIMELINE = ROOT / "audio" / "timeline.json"
+TIMELINE = ROOT / "build" / "timeline.json"
 SCRIPT = ROOT / "script.json"
 BINARY_SUFFIX = {".mp3", ".wav", ".mp4", ".png", ".jpg", ".jpeg"}
 
@@ -48,16 +50,16 @@ def static_checks():
     for path in ROOT.rglob("*"):
         if not path.is_file() or path.suffix in BINARY_SUFFIX:
             continue
-        if any(part in (".git", "frames", "preview", "__pycache__") for part in path.parts):
+        if any(part in (".git", "build", "__pycache__", "refs") for part in path.parts):
             continue
-        if path.name == "check_project.py":
+        if path.name in ("checks.py", "pipeline.py"):
             continue
         text = path.read_text(encoding="utf-8", errors="ignore")
         if re.search(r"qwen", text, re.I):
             qwen_hits.append(str(path.relative_to(ROOT)))
 
     audio_ns = {"a": "urn:audio-mdct"}
-    code_index = json.loads((ROOT / "audio" / "codeaudio" / "index.json").read_text(encoding="utf-8"))
+    code_index = json.loads((ROOT / "build" / "tracks" / "index.json").read_text(encoding="utf-8"))
     embedded = {}
     for name, path in (("main", SVG), ("voice", VOICE_SVG)):
         root = ET.fromstring(path.read_text(encoding="utf-8"))
@@ -81,7 +83,7 @@ def static_checks():
 
 def browser_checks(timeline):
     errors = []
-    code_index = json.loads((ROOT / "audio" / "codeaudio" / "index.json").read_text(encoding="utf-8"))
+    code_index = json.loads((ROOT / "build" / "tracks" / "index.json").read_text(encoding="utf-8"))
     with sync_playwright() as p:
         browser = p.chromium.launch(
             headless=True,
@@ -151,15 +153,63 @@ def browser_checks(timeline):
     assert not errors, f"page errors: {errors}"
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--no-browser", action="store_true", help="skip Playwright DOM checks")
-    args = ap.parse_args()
+def decode_svg_audio(out_wav: Path | None = None) -> dict:
+    """Decode the embedded CodeAudio tracks of the main SVG into a WAV soundtrack."""
+    out = Path(out_wav) if out_wav else ROOT / "build" / "svg_audio.wav"
+    errors = []
+    with sync_playwright() as p:
+        browser = p.chromium.launch(
+            headless=True,
+            executable_path="/usr/local/bin/chromium",
+            args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
+        )
+        page = browser.new_page(viewport={"width": 1920, "height": 1080})
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(SVG.resolve().as_uri(), wait_until="load")
+        page.evaluate("document.fonts.ready.then(() => true)")
+        result = page.evaluate("""() => {
+            const tracks = Array.from(document.getElementsByTagNameNS('urn:audio-mdct', 'audio'));
+            const decoded = window.CodeAudio.decodeTracks(tracks);
+            const pcm = new Int16Array(decoded.samples.length);
+            for (let i = 0; i < decoded.samples.length; i += 1) {
+                const v = Math.max(-1, Math.min(1, decoded.samples[i]));
+                pcm[i] = v < 0 ? Math.round(v * 32768) : Math.round(v * 32767);
+            }
+            const bytes = new Uint8Array(pcm.buffer);
+            let binary = '';
+            const chunk = 0x8000;
+            for (let i = 0; i < bytes.length; i += chunk) {
+                binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+            }
+            return {rate: decoded.rate, samples: decoded.samples.length, duration: decoded.duration, pcm16: btoa(binary)};
+        }""")
+        browser.close()
+    assert not errors, f"page errors: {errors}"
+    pcm = base64.b64decode(result.pop("pcm16"))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(out), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(result["rate"])
+        wf.writeframes(pcm)
+    result.update({"wav": str(out), "bytes": len(pcm)})
+    return result
+
+
+def run(no_browser: bool = False) -> dict:
     timeline = static_checks()
-    if not args.no_browser:
+    if not no_browser:
         browser_checks(timeline)
-    print(json.dumps({"status": "ok", "scenes": len(timeline["scenes"])}, ensure_ascii=False))
+    decoded = decode_svg_audio()
+    assert abs(float(decoded["duration"]) - float(timeline["total"])) < 0.05, (decoded, timeline["total"])
+    report = {"status": "ok", "scenes": len(timeline["scenes"]), "duration": timeline["total"],
+              "svg_audio": {k: decoded[k] for k in ("rate", "samples", "duration", "bytes")}}
+    (ROOT / "build" / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return report
 
 
 if __name__ == "__main__":
-    main()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--no-browser", action="store_true", help="skip Playwright DOM checks")
+    args = ap.parse_args()
+    print(json.dumps(run(no_browser=args.no_browser), ensure_ascii=False))

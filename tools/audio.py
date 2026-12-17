@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate TTS with word-boundary timings + original ambient bed + SFX + SRT.
+"""Stage 1 - audio: edge-tts narration + word boundaries + ambient bed/SFX + timeline + SRT.
 
 The word boundaries are used for two things:
 1. caption switching exactly when the corresponding phrase starts;
@@ -17,8 +17,10 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = json.loads((ROOT / "script.json").read_text(encoding="utf-8"))
 SCR = SCRIPT["video"]["scenes"]
-AUDIO = ROOT / "audio"
-AUDIO.mkdir(exist_ok=True)
+BUILD = ROOT / "build"
+BUILD.mkdir(exist_ok=True)
+AUDIO = BUILD / "tts"
+AUDIO.mkdir(parents=True, exist_ok=True)
 OUT = ROOT / "output"
 OUT.mkdir(exist_ok=True)
 SR = 48000
@@ -185,7 +187,7 @@ def add_sfx(out: np.ndarray, at: float, kind: str, gain: float = 0.35):
             out[s:e] += gain * 0.032 * env * np.sin(2 * np.pi * f * tt + j * 0.4)
 
 
-async def main():
+async def generate():
     voice_wavs = []
     all_bounds = []
     voice_dump = []
@@ -194,7 +196,7 @@ async def main():
         voice_wavs.append(w)
         all_bounds.append(bounds)
         voice_dump.append(sc["voice"])
-    (AUDIO / "voiceover.txt").write_text("\n".join(voice_dump) + "\n", encoding="utf-8")
+    (BUILD / "voiceover.txt").write_text("\n".join(voice_dump) + "\n", encoding="utf-8")
 
     scenes = []
     cursor = 0.0
@@ -232,7 +234,7 @@ async def main():
         "width": SCRIPT["video"]["width"], "height": SCRIPT["video"]["height"],
         "scenes": scenes,
     }
-    (AUDIO / "timeline.json").write_text(json.dumps(timeline, ensure_ascii=False, indent=2), encoding="utf-8")
+    (BUILD / "timeline.json").write_text(json.dumps(timeline, ensure_ascii=False, indent=2), encoding="utf-8")
 
     voice = np.zeros(int(total * SR), dtype=np.float32)
     for sc, v in zip(scenes, voice_wavs):
@@ -255,7 +257,7 @@ async def main():
     mix = voice + 0.30 * bgm + 0.5 * sfx
     mix = np.tanh(mix * 1.05) * 0.95
     stereo = np.stack([mix, mix * 0.985], axis=1)
-    out_wav = AUDIO / "mix.wav"
+    out_wav = BUILD / "mix.wav"
     with wave.open(str(out_wav), "wb") as w:
         w.setnchannels(2)
         w.setsampwidth(2)
@@ -290,5 +292,9 @@ async def main():
         print(sc["index"], sc["id"], "dur", sc["duration"], "cap@", sc["caption_switch"], "beats", sc["beats"])
 
 
+def run():
+    asyncio.run(generate())
+
+
 if __name__ == "__main__":
-    asyncio.run(main())
+    run()

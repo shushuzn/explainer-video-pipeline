@@ -1,25 +1,17 @@
-# Python caches and virtual environments
+# Python
 __pycache__/
 *.py[cod]
 .venv/
 venv/
 
-# Rendered frames and preview contact sheets
-frames/
-preview/
-
-# Pre-production and intermediate audio
-audio/scene_*.mp3
-audio/scene_*.wav
-audio/bounds_*.json
-audio/mix.wav
-
-# Decoded intermediate WAV; release MP4 is built from this transient file
-output/svg_audio.wav
-
-# Byte-identical duplicate release copy
-output/final_svg_voice.mp4
+# Pipeline intermediates (everything under build/ is reproducible)
+build/
 
 # OS metadata
 .DS_Store
 Thumbs.db
+
+# Generated deliverables (rebuilt by tools/pipeline.py; never committed)
+/output/*
+!/output/README.md
+/src/*.svg
