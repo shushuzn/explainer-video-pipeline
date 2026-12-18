@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Pipeline intermediates (everything under build/ is reproducible)
+build/
+
+# OS metadata
+.DS_Store
+Thumbs.db
+
+# Generated deliverables (rebuilt by tools/pipeline.py; never committed)
+/output/*
+!/output/README.md
+/src/*.svg

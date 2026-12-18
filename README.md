@@ -132,3 +132,7 @@ explainer-video-pipeline/
 - 画面与动画参考 Qwen-SVG 公开的纯代码 SVG 表征思路；官方只公开 README、技术报告与演示 SVG/视频，没有公开模型权重、推理代码或公共 API。本项目复用的是 CodeAudio 的 `<cosine>/<band>` 轨道格式与浏览器解码思路，旁白由 edge-tts 女声生成后再编码进 SVG。
 - 渲染依赖 Chromium（`/usr/local/bin/chromium`）与 Noto CJK 字体；`tools/visuals.py` 绑定了这条 14 场景数学视频（开场 → 前置知识 → 11 节正文 → 收束）的内容与版式，更换主题需改写 `script.json`、`src/anim.js` 与 `visuals.py` 中的场景绘制。
 - 仓库只保存源码与脚本（`script.json`、`tools/`、`src/anim.js`、`src/codeaudio.js`、`refs/`）；`build/`、`src/*.svg` 与 `output/` 下的产物均为生成物，已列入 `.gitignore`。
+## 多视频工程
+
+- `videos/<slug>/`：每个主题一个独立子工程（含各自的 `script.json`、`tools/`、`src/`、`README.md`），与根工程共用同一套流水线；根工程保留 14 场景数学视频《符号-普通差模》。
+- `skills/explainer-video-pipeline/`：项目 Skill，说明如何用本仓库流水线制作任意新主题视频。
