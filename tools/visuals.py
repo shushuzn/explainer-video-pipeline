@@ -1163,10 +1163,13 @@ def build_voice():
     }, ensure_ascii=False))
 
 
-def build():
+def build(with_voice_test: bool = False):
     build_main()
-    build_voice()
-    for name in ("math_discrepancy.svg", "voice_test.svg"):
+    names = ["math_discrepancy.svg"]
+    if with_voice_test:
+        build_voice()
+        names.append("voice_test.svg")
+    for name in names:
         p = ROOT / "src" / name
         print(json.dumps({"file": name, "bytes": p.stat().st_size}, ensure_ascii=False), flush=True)
 

@@ -2,14 +2,27 @@
   "activity": {
     "title": "符号-普通差模：图边理想的一次图论解剖",
     "subtitle": "Symbolic-Ordinary Discrepancy Module of Edge Ideals",
-    "format": "纯代码 SVG 动画"
+    "format": "纯代码 SVG 动画",
+    "intro": "两个幂不一样大，多出来的那一块究竟长什么样？这期视频只盯住图边理想的符号-普通差模：从定义与短正合列出发，用加权 Hall 匹配、冒号运算与 Gallai–Edmonds 分解把上界归到一条合格奇环上；再沿着三个差模、精确见证与首次非零层，一路走到统一 Cohen–Macaulay 准则、局部挠长度公式，以及边乘法下伴随素的持久性。全程纯代码 SVG 动画，13 个章节，约 4 分钟。",
+    "tags": [
+      "数学",
+      "交换代数",
+      "组合交换代数",
+      "图论",
+      "边理想",
+      "符号幂",
+      "普通幂",
+      "Cohen-Macaulay",
+      "知识分享",
+      "SVG动画"
+    ]
   },
   "video": {
     "fps": 24,
     "width": 1920,
     "height": 1080,
     "voice": "zh-CN-XiaoxiaoNeural",
-    "voice_rate": "+2%",
+    "voice_rate": "-4%",
     "scenes": [
       {
         "id": "title",
@@ -24,7 +37,8 @@
           "title": "如果两个幂",
           "shell": "今天，我们"
         },
-        "caption_mark": "多出来"
+        "caption_mark": "多出来",
+        "sfx": []
       },
       {
         "id": "graph",
@@ -40,7 +54,14 @@
           "ideal": "边理想",
           "powers": "我们要比较"
         },
-        "caption_mark": "边理想"
+        "caption_mark": "边理想",
+        "sfx": [
+          {
+            "kind": "whoosh",
+            "at": "-0.08",
+            "gain": 0.7
+          }
+        ]
       },
       {
         "id": "definition",
@@ -57,7 +78,20 @@
           "measure": "它专门度量",
           "zero": "两者一致"
         },
-        "caption_mark": "它专门度量"
+        "caption_mark": "它专门度量",
+        "sfx": [
+          {
+            "kind": "whoosh",
+            "at": "-0.08",
+            "gain": 0.7
+          },
+          {
+            "kind": "pop",
+            "at": "modules",
+            "fallback": "firstlayer",
+            "gain": 0.55
+          }
+        ]
       },
       {
         "id": "sequence",
@@ -73,7 +107,19 @@
           "ineq": "正则度的三段",
           "prove": "要证明"
         },
-        "caption_mark": "要证明"
+        "caption_mark": "要证明",
+        "sfx": [
+          {
+            "kind": "whoosh",
+            "at": "-0.08",
+            "gain": 0.7
+          },
+          {
+            "kind": "ding",
+            "at": "0.2",
+            "gain": 0.5
+          }
+        ]
       },
       {
         "id": "bound",
@@ -90,7 +136,14 @@
           "sum": "符号幂的正则度",
           "induct": "得到形如"
         },
-        "caption_mark": "符号幂的正则度"
+        "caption_mark": "符号幂的正则度",
+        "sfx": [
+          {
+            "kind": "whoosh",
+            "at": "-0.08",
+            "gain": 0.7
+          }
+        ]
       },
       {
         "id": "tools",
@@ -108,7 +161,14 @@
           "exchange": "最大超额",
           "ge": "Gallai"
         },
-        "caption_mark": "加权 Hall"
+        "caption_mark": "加权 Hall",
+        "sfx": [
+          {
+            "kind": "whoosh",
+            "at": "-0.08",
+            "gain": 0.7
+          }
+        ]
       },
       {
         "id": "three",
@@ -124,7 +184,20 @@
           "modules": "就得到三个差模",
           "support": "后两者的互补"
         },
-        "caption_mark": "就得到三个差模"
+        "caption_mark": "就得到三个差模",
+        "sfx": [
+          {
+            "kind": "whoosh",
+            "at": "-0.08",
+            "gain": 0.7
+          },
+          {
+            "kind": "pop",
+            "at": "modules",
+            "fallback": "firstlayer",
+            "gain": 0.55
+          }
+        ]
       },
       {
         "id": "witness",
@@ -140,7 +213,14 @@
           "q": "在第 q 层",
           "pair": "换到整闭包"
         },
-        "caption_mark": "换到整闭包"
+        "caption_mark": "换到整闭包",
+        "sfx": [
+          {
+            "kind": "whoosh",
+            "at": "-0.08",
+            "gain": 0.7
+          }
+        ]
       },
       {
         "id": "first",
@@ -158,7 +238,19 @@
           "cm": "Cohen",
           "fall": "结构一旦"
         },
-        "caption_mark": "完全分解"
+        "caption_mark": "完全分解",
+        "sfx": [
+          {
+            "kind": "whoosh",
+            "at": "-0.08",
+            "gain": 0.7
+          },
+          {
+            "kind": "ding",
+            "at": "0.2",
+            "gain": 0.5
+          }
+        ]
       },
       {
         "id": "cm",
@@ -176,7 +268,20 @@
           "iff": "这个条件",
           "depth": "并由此"
         },
-        "caption_mark": "被删掉的分量"
+        "caption_mark": "被删掉的分量",
+        "sfx": [
+          {
+            "kind": "whoosh",
+            "at": "-0.08",
+            "gain": 0.7
+          },
+          {
+            "kind": "pop",
+            "at": "modules",
+            "fallback": "firstlayer",
+            "gain": 0.55
+          }
+        ]
       },
       {
         "id": "local",
@@ -194,7 +299,20 @@
           "closure": "整闭包差模",
           "poly": "它的渐近多项式"
         },
-        "caption_mark": "第一层的局部"
+        "caption_mark": "第一层的局部",
+        "sfx": [
+          {
+            "kind": "whoosh",
+            "at": "-0.08",
+            "gain": 0.7
+          },
+          {
+            "kind": "pop",
+            "at": "modules",
+            "fallback": "firstlayer",
+            "gain": 0.55
+          }
+        ]
       },
       {
         "id": "edge",
@@ -211,7 +329,14 @@
           "ass": "由此得到伴随素",
           "persist": "某些坏位置"
         },
-        "caption_mark": "可以把每一层"
+        "caption_mark": "可以把每一层",
+        "sfx": [
+          {
+            "kind": "whoosh",
+            "at": "-0.08",
+            "gain": 0.7
+          }
+        ]
       },
       {
         "id": "closing",
@@ -227,8 +352,37 @@
           "module": "从模出发",
           "land": "最后落回"
         },
-        "caption_mark": "从模出发"
+        "caption_mark": "从模出发",
+        "sfx": [
+          {
+            "kind": "whoosh",
+            "at": "-0.08",
+            "gain": 0.7
+          },
+          {
+            "kind": "ding",
+            "at": "0.2",
+            "gain": 0.5
+          }
+        ]
       }
-    ]
+    ],
+    "voice_pitch": "+0Hz",
+    "voice_volume": "+0%",
+    "audio": {
+      "target_lufs": -16.0,
+      "peak_dbfs": -1.0,
+      "bgm": true,
+      "bgm_gain": 0.3,
+      "sfx": true,
+      "sfx_gain": 0.5
+    },
+    "tts_timeout": 30
+  },
+  "pronunciations": {
+    "D_t": "D 下标 t",
+    "Dₜ": "D 下标 t",
+    "I(G)": "I G",
+    "N[C]": "N C"
   }
 }

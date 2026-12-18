@@ -36,15 +36,17 @@ def static_checks():
         if (scene["label"], scene["captions"]) != (cfg["label"], cfg["captions"]):
             mismatch.append(scene["id"])
 
-    voice_ids = collect_ids(VOICE_SVG)
+    has_voice = VOICE_SVG.exists()
     voice_missing = []
-    for si, scene in enumerate(timeline["scenes"]):
-        for key in scene["beats"]:
-            for prefix in ("beat", "dot"):
-                voice_missing.append(f"{prefix}-{si}-{key}")
-        for suffix in (f"seg-{si}", f"cap-{si}"):
-            voice_missing.append(suffix)
-    voice_missing = [ref for ref in voice_missing if ref not in voice_ids]
+    if has_voice:
+        voice_ids = collect_ids(VOICE_SVG)
+        for si, scene in enumerate(timeline["scenes"]):
+            for key in scene["beats"]:
+                for prefix in ("beat", "dot"):
+                    voice_missing.append(f"{prefix}-{si}-{key}")
+            for suffix in (f"seg-{si}", f"cap-{si}"):
+                voice_missing.append(suffix)
+        voice_missing = [ref for ref in voice_missing if ref not in voice_ids]
 
     qwen_hits = []
     for path in ROOT.rglob("*"):
@@ -61,7 +63,8 @@ def static_checks():
     audio_ns = {"a": "urn:audio-mdct"}
     code_index = json.loads((ROOT / "build" / "tracks" / "index.json").read_text(encoding="utf-8"))
     embedded = {}
-    for name, path in (("main", SVG), ("voice", VOICE_SVG)):
+    pairs = [("main", SVG)] + ([("voice", VOICE_SVG)] if has_voice else [])
+    for name, path in pairs:
         root = ET.fromstring(path.read_text(encoding="utf-8"))
         tracks = root.findall(".//a:audio", audio_ns)
         embedded[name] = {
@@ -69,9 +72,11 @@ def static_checks():
             "samples": sum(int(t.attrib["samples"]) for t in tracks),
             "external_src": any(t.attrib.get("src") for t in tracks),
         }
-    assert embedded["main"] == {"tracks": 13, "samples": code_index["total_samples"], "external_src": False}, embedded["main"]
-    assert embedded["voice"] == {"tracks": 13, "samples": code_index["total_samples"], "external_src": False}, embedded["voice"]
-    assert "../audio/mix.wav" not in VOICE_SVG.read_text(encoding="utf-8")
+    expect = {"tracks": 13, "samples": code_index["total_samples"], "external_src": False}
+    for name, got in embedded.items():
+        assert got == expect, (name, got)
+    if has_voice:
+        assert "../audio/mix.wav" not in VOICE_SVG.read_text(encoding="utf-8")
     assert "window.CodeAudio" in SVG.read_text(encoding="utf-8")
 
     assert not missing, f"missing SVG IDs: {missing}"
@@ -81,7 +86,7 @@ def static_checks():
     return timeline
 
 
-def browser_checks(timeline):
+def browser_checks(timeline, full=False):
     errors = []
     code_index = json.loads((ROOT / "build" / "tracks" / "index.json").read_text(encoding="utf-8"))
     with sync_playwright() as p:
@@ -113,14 +118,20 @@ def browser_checks(timeline):
         }""")
         assert main_audio == {"tracks": 13, "rate": code_index["rate"], "length": code_index["tracks"][0]["samples"]}, main_audio
 
-        staged = [("cm-orphan", 9, 8), ("l-poly", 10, 18), ("e-persist", 11, 10)]
-        for sid, idx, late in staged:
-            page.evaluate("(x) => window.setTime(x)", timeline["scenes"][idx]["start"] + 0.1)
+        staged = [("cm-orphan", 9, "deleted"), ("l-poly", 10, "poly"), ("e-persist", 11, "persist")]
+        for sid, idx, beat_key in staged:
+            sc_st = timeline["scenes"][idx]
+            page.evaluate("(x) => window.setTime(x)", sc_st["start"] + 0.1)
             early = float(page.evaluate(f"document.getElementById('{sid}').style.opacity"))
-            page.evaluate("(x) => window.setTime(x)", timeline["scenes"][idx]["start"] + late)
+            late = float(sc_st["beats"].get(beat_key, sc_st["duration"] * 0.6)) + 0.4
+            page.evaluate("(x) => window.setTime(x)", sc_st["start"] + min(late, sc_st["duration"] - 0.2))
             late_opacity = float(page.evaluate(f"document.getElementById('{sid}').style.opacity"))
             assert early == 0 and late_opacity > 0.5, f"staged reveal failed for {sid}"
 
+        if not full:
+            browser.close()
+            assert not errors, f"page errors: {errors}"
+            return
         voice = browser.new_page(viewport={"width": 1920, "height": 1080})
         voice.on("pageerror", lambda e: errors.append(str(e)))
         voice.goto(VOICE_SVG.resolve().as_uri(), wait_until="load")
@@ -196,20 +207,24 @@ def decode_svg_audio(out_wav: Path | None = None) -> dict:
     return result
 
 
-def run(no_browser: bool = False) -> dict:
+def run(level: str = "default") -> dict:
+    """level: static (about 1 s) | default (static + main DOM + SVG decode) | full (+ voice-test playback)."""
+    import time
+    t0 = time.time()
+    assert level in ("static", "default", "full"), level
     timeline = static_checks()
-    if not no_browser:
-        browser_checks(timeline)
-    decoded = decode_svg_audio()
-    assert abs(float(decoded["duration"]) - float(timeline["total"])) < 0.05, (decoded, timeline["total"])
-    report = {"status": "ok", "scenes": len(timeline["scenes"]), "duration": timeline["total"],
-              "svg_audio": {k: decoded[k] for k in ("rate", "samples", "duration", "bytes")}}
-    (ROOT / "build" / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    report = {"status": "ok", "level": level, "scenes": len(timeline["scenes"]), "duration": timeline["total"]}
+    if level in ("default", "full"):
+        browser_checks(timeline, full=(level == "full"))
+        decoded = decode_svg_audio()
+        assert abs(float(decoded["duration"]) - float(timeline["total"])) < 0.05, (decoded, timeline["total"])
+        report["svg_audio"] = {k: decoded[k] for k in ("rate", "samples", "duration", "bytes")}
+    report["seconds"] = round(time.time() - t0, 2)
     return report
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--no-browser", action="store_true", help="skip Playwright DOM checks")
+    ap.add_argument("--level", choices=["static", "default", "full"], default="default")
     args = ap.parse_args()
-    print(json.dumps(run(no_browser=args.no_browser), ensure_ascii=False))
+    print(json.dumps(run(level=args.level), ensure_ascii=False))

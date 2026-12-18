@@ -39,32 +39,41 @@ def decode_to_mono(path: Path, out_wav: Path) -> np.ndarray:
     return read_wav(out_wav)
 
 
-async def synth_scene(i: int, text: str):
-    mp3 = AUDIO / f"scene_{i}.mp3"
-    wav = AUDIO / f"scene_{i}.wav"
-    bjson = AUDIO / f"bounds_{i}.json"
+async def synth_scene(i: int, text: str, voice: str | None = None, rate: str | None = None,
+                      pitch: str | None = None, volume: str | None = None):
+    """Synthesize one scene; cache dir = sha1(voice|rate|pitch|volume|text)."""
+    import hashlib
+    cfg = SCRIPT["video"]
+    voice = voice or cfg["voice"]
+    rate = rate or cfg["voice_rate"]
+    pitch = pitch or cfg.get("voice_pitch", "+0Hz")
+    volume = volume or cfg.get("voice_volume", "+0%")
+    key = hashlib.sha1(f"{voice}|{rate}|{pitch}|{volume}|{text}".encode("utf-8")).hexdigest()[:12]
+    d = AUDIO / key
+    d.mkdir(parents=True, exist_ok=True)
+    mp3 = d / "scene.mp3"
+    wav = d / "scene.wav"
+    bjson = d / "bounds.json"
     if wav.exists() and bjson.exists() and wav.stat().st_size > 1000:
-        bounds = json.loads(bjson.read_text(encoding="utf-8"))
-        return read_wav(wav), bounds
+        return read_wav(wav), json.loads(bjson.read_text(encoding="utf-8"))
+    timeout = float(SCRIPT["video"].get("tts_timeout", 30))
+
+    async def _collect(comm):
+        buf = bytearray()
+        bnd = []
+        async for ch in comm.stream():
+            if ch.get("type") == "audio":
+                buf.extend(ch["data"])
+            elif ch.get("type") == "WordBoundary":
+                bnd.append({"text": ch["text"], "offset": round(ch["offset"] / 1e7, 5),
+                            "duration": round(ch["duration"] / 1e7, 5)})
+        return buf, bnd
+
     last_err = None
     for attempt in range(5):
         try:
-            comm = edge_tts.Communicate(
-                text, SCRIPT["video"]["voice"],
-                rate=SCRIPT["video"]["voice_rate"],
-                boundary="WordBoundary",
-            )
-            audio = bytearray()
-            bounds = []
-            async for ch in comm.stream():
-                if ch.get("type") == "audio":
-                    audio.extend(ch["data"])
-                elif ch.get("type") == "WordBoundary":
-                    bounds.append({
-                        "text": ch["text"],
-                        "offset": round(ch["offset"] / 1e7, 5),
-                        "duration": round(ch["duration"] / 1e7, 5),
-                    })
+            comm = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch, volume=volume, boundary="WordBoundary")
+            audio, bounds = await asyncio.wait_for(_collect(comm), timeout=timeout)
             if not audio or not bounds:
                 raise RuntimeError("empty TTS response")
             mp3.write_bytes(bytes(audio))
@@ -74,7 +83,49 @@ async def synth_scene(i: int, text: str):
         except Exception as e:
             last_err = e
             await asyncio.sleep(1.5 * (attempt + 1))
-    raise last_err
+    raise RuntimeError(f"TTS failed for scene {i} ({voice}/{rate}/{pitch}): {last_err}") from last_err
+
+
+def speak_text(text: str) -> str:
+    """Apply the pronunciation dictionary (longest keys first) before TTS."""
+    pr = SCRIPT.get("pronunciations") or {}
+    for k in sorted(pr, key=len, reverse=True):
+        text = text.replace(k, pr[k])
+    return text
+
+
+def _kweight(x: np.ndarray) -> np.ndarray:
+    from scipy.signal import lfilter
+    b1 = [1.53512485958697, -2.69169618940638, 1.19839281085285]
+    a1 = [1, -1.69065929318241, 0.73248077421585]
+    b2 = [1, -2, 1]
+    a2 = [1, -1.99004745483398, 0.99007225036621]
+    y = lfilter(b1, a1, x.astype(np.float64))
+    return lfilter(b2, a2, y)
+
+
+def integrated_loudness(sig: np.ndarray) -> float:
+    """ITU-R BS.1770 integrated loudness (LUFS) for mono (n,) or stereo (n, ch) at 48 kHz."""
+    sig = np.asarray(sig)
+    if sig.ndim == 1:
+        sig = sig[:, None]
+    block, step = int(0.4 * SR), int(0.1 * SR)
+    n = sig.shape[0]
+    if n < block:
+        return -70.0
+    starts = np.arange(0, n - block + 1, step)
+    energy = np.zeros(len(starts), dtype=np.float64)
+    for ch in range(sig.shape[1]):
+        x = _kweight(sig[:, ch])
+        cs = np.concatenate([[0.0], np.cumsum(x * x)])
+        energy += (cs[starts + block] - cs[starts]) / block
+    l = -0.691 + 10 * np.log10(energy + 1e-12)
+    keep = l > -70
+    if not keep.any():
+        return -70.0
+    rel = -0.691 + 10 * np.log10(np.mean(energy[keep])) - 10
+    keep2 = l > rel
+    return float(-0.691 + 10 * np.log10(np.mean(energy[keep2]) + 1e-12))
 
 
 def marker_time(voice_text: str, bounds, marker: str, fallback: float = 0.0) -> float:
@@ -187,15 +238,55 @@ def add_sfx(out: np.ndarray, at: float, kind: str, gain: float = 0.35):
             out[s:e] += gain * 0.032 * env * np.sin(2 * np.pi * f * tt + j * 0.4)
 
 
+def build_bed(total: float, events, acfg: dict) -> np.ndarray:
+    """BGM + SFX bed; events = [{"at": abs_seconds, "kind": "whoosh|pop|ding|sparkle", "gain": 0.5}]."""
+    n = int(round(total * SR))
+    bgm = make_bgm(total) if acfg.get("bgm", True) else np.zeros(n, dtype=np.float32)
+    sfx = np.zeros(n, dtype=np.float32)
+    if acfg.get("sfx", True):
+        for ev in events:
+            add_sfx(sfx, max(0.0, float(ev["at"])), ev["kind"], float(ev.get("gain", 0.5)))
+    return float(acfg.get("bgm_gain", 0.30)) * bgm + float(acfg.get("sfx_gain", 0.5)) * sfx
+
+
+def master_mix(voice_mono: np.ndarray, total: float, events, acfg: dict):
+    """voice + bed -> stereo (n,2), loudness-normalised to target_lufs by BS.1770 measurement,
+    iterating the gain because tanh peak limiting slightly lowers loudness. Peak <= peak_dbfs."""
+    n = int(round(total * SR))
+    v = np.zeros(n, dtype=np.float32)
+    m = min(n, len(voice_mono))
+    v[:m] = voice_mono[:m]
+    raw = v + build_bed(total, events, acfg)
+    stereo = np.stack([raw, raw * 0.985], axis=1).astype(np.float64)
+    lufs_raw = integrated_loudness(stereo)
+    target = float(acfg.get("target_lufs", -16.0))
+    limit = float(10 ** (float(acfg.get("peak_dbfs", -1.0)) / 20.0))
+    gain = 10 ** ((target - lufs_raw) / 20.0)
+    y = stereo
+    lufs_final = lufs_raw
+    for _ in range(8):
+        y = stereo * gain
+        if float(np.max(np.abs(y))) > limit:
+            y = limit * np.tanh(y / limit)
+        lufs_final = integrated_loudness(y)
+        diff = target - lufs_final
+        if abs(diff) < 0.05:
+            break
+        gain *= 10 ** (diff / 20.0)
+    peak_db = float(20 * np.log10(max(float(np.max(np.abs(y))), 1e-9)))
+    stats = {"lufs_raw": round(lufs_raw, 2), "lufs_final": round(lufs_final, 2), "peak_dbfs": round(peak_db, 2)}
+    return y.astype(np.float32), stats
+
+
 async def generate():
-    voice_wavs = []
-    all_bounds = []
-    voice_dump = []
-    for i, sc in enumerate(SCR):
-        w, bounds = await synth_scene(i, sc["voice"])
-        voice_wavs.append(w)
-        all_bounds.append(bounds)
-        voice_dump.append(sc["voice"])
+    spoken = [speak_text(sc["voice"]) for sc in SCR]
+    pairs = await asyncio.gather(*[
+        synth_scene(i, spoken[i], voice=sc.get("tts_voice"), rate=sc.get("tts_rate"),
+                    pitch=sc.get("tts_pitch"), volume=sc.get("tts_volume"))
+        for i, sc in enumerate(SCR)])
+    voice_wavs = [p[0] for p in pairs]
+    all_bounds = [p[1] for p in pairs]
+    voice_dump = [sc["voice"] for sc in SCR]
     (BUILD / "voiceover.txt").write_text("\n".join(voice_dump) + "\n", encoding="utf-8")
 
     scenes = []
@@ -206,13 +297,13 @@ async def generate():
         dur = lead + vdur + sc["duration_pad"]
         cap_mark = sc.get("caption_mark")
         if len(sc["captions"]) > 1 and cap_mark:
-            cap_t = marker_time(sc["voice"], bounds, cap_mark, fallback=vdur * 0.5)
+            cap_t = marker_time(spoken[i], bounds, speak_text(cap_mark), fallback=vdur * 0.5)
             cap_switch = round(lead + cap_t, 4)
         else:
             cap_switch = round(lead + vdur / max(1, len(sc["captions"])), 4)
         beat_times = {}
         for k, mark in sc.get("beats", {}).items():
-            t = marker_time(sc["voice"], bounds, mark, fallback=0.0)
+            t = marker_time(spoken[i], bounds, speak_text(mark), fallback=0.0)
             beat_times[k] = round(lead + t, 4)
         scenes.append({
             "id": sc["id"],
@@ -244,19 +335,17 @@ async def generate():
     peak = np.max(np.abs(voice)) or 1.0
     voice = voice / peak * 0.9
 
-    bgm = make_bgm(total)
-    sfx = np.zeros_like(voice)
-    for j, sc in enumerate(scenes):
-        if j > 0:
-            add_sfx(sfx, max(0, sc["start"] - 0.08), "whoosh", 0.7)
-        if j in (2, 6, 9, 10):
-            beat = sc["beats"].get("modules", sc["beats"].get("firstlayer", 0.4))
-            add_sfx(sfx, sc["start"] + beat, "pop", 0.55)
-        if j in (3, 8, 12):
-            add_sfx(sfx, sc["start"] + 0.2, "ding", 0.5)
-    mix = voice + 0.30 * bgm + 0.5 * sfx
-    mix = np.tanh(mix * 1.05) * 0.95
-    stereo = np.stack([mix, mix * 0.985], axis=1)
+    acfg = SCRIPT["video"].get("audio") or {}
+    events = []
+    for sc_cfg, sc in zip(SCR, scenes):
+        for ev in sc_cfg.get("sfx", []):
+            key = ev["at"]
+            try:
+                off = float(key)
+            except (TypeError, ValueError):
+                off = sc["beats"].get(key, sc["beats"].get(ev.get("fallback", ""), 0.4))
+            events.append({"at": sc["start"] + off, "kind": ev["kind"], "gain": ev.get("gain", 0.5)})
+    stereo, mstats = master_mix(voice, total, events, acfg)
     out_wav = BUILD / "mix.wav"
     with wave.open(str(out_wav), "wb") as w:
         w.setnchannels(2)
@@ -287,13 +376,15 @@ async def generate():
             srt_lines.append(f"{n}\n{fmt(a)} --> {fmt(b)}\n{cap}\n")
             n += 1
     (OUT / "subtitles.srt").write_text("\n".join(srt_lines), encoding="utf-8")
-    print(json.dumps({"total": round(total, 3), "scenes": len(scenes), "wav": str(out_wav)}, ensure_ascii=False))
-    for sc in scenes:
-        print(sc["index"], sc["id"], "dur", sc["duration"], "cap@", sc["caption_switch"], "beats", sc["beats"])
+    summary = {"total": round(total, 3), "scenes": len(scenes), "wav": str(out_wav.relative_to(ROOT)),
+               **mstats, "target_lufs": acfg.get("target_lufs", -16.0),
+               "bgm_gain": acfg.get("bgm_gain", 0.30), "sfx_gain": acfg.get("sfx_gain", 0.5)}
+    print(json.dumps(summary, ensure_ascii=False), flush=True)
+    return summary
 
 
 def run():
-    asyncio.run(generate())
+    return asyncio.run(generate())
 
 
 if __name__ == "__main__":
