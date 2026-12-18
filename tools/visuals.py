@@ -2,8 +2,11 @@
 """Stage 3 - visuals: build the animated main SVG and the voice-test SVG.
 
 Both files are fully self-contained: SVG artwork + CodeAudio tracks + JS decoder.
-Reads  build/timeline.json + build/tracks/*.xml
-Writes src/coverage_law.svg, src/voice_test.svg
+The main SVG is rendered from the generic template in script.json: each scene's
+``layout.type`` selects a layout renderer (hero / cards / split / list / bars /
+formula / compare / closing) and every element tagged ``data-beat`` is revealed
+at that narrator beat by src/anim.js. No topic-specific artwork lives here.
+Writes src/<activity.slug>.svg, src/voice_test.svg
 """
 import html
 import json
@@ -16,629 +19,305 @@ sys.path.insert(0, str(ROOT / "tools"))
 import codeaudio  # noqa: E402
 
 
-def build_main():
+def _slug():
+    script = json.loads((ROOT / "script.json").read_text(encoding="utf-8"))
+    return script.get("activity", {}).get("slug") or "template"
 
+
+def _esc(s):
+    return html.escape(str(s), quote=True)
+
+
+def _wrap(text, limit):
+    """Split a CJK/Latin string into lines of roughly ``limit`` characters."""
+    text = str(text)
+    if len(text) <= limit:
+        return [text]
+    words = text.split(" ")
+    lines, cur = [], ""
+    for w in words:
+        cand = (cur + " " + w).strip() if cur else w
+        if len(cand) <= limit or not cur:
+            cur = cand
+        else:
+            lines.append(cur)
+            cur = w
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def build_main():
     TIMELINE = json.loads((ROOT / "build" / "timeline.json").read_text(encoding="utf-8"))
+    SCRIPT = json.loads((ROOT / "script.json").read_text(encoding="utf-8"))
+    ACT = SCRIPT.get("activity", {})
+    VSCENES = {sc["id"]: sc for sc in SCRIPT["video"]["scenes"]}
     TRACKS = codeaudio.load_tracks(ROOT)
     LIB_JS = (ROOT / "src" / "codeaudio.js").read_text(encoding="utf-8")
     ANIM = (ROOT / "src" / "anim.js").read_text(encoding="utf-8")
-    OUT = ROOT / "src" / "coverage_law.svg"
+    OUT = ROOT / "src" / f"{ACT.get('slug') or 'template'}.svg"
 
     W, H = 1920, 1080
-    PAPER = "#f4efe3"
-    WHITE = "#fffdf8"
-    INK = "#1d2635"
-    INK2 = "#344054"
-    MUTED = "#6d7684"
-    RULE = "#cfc6b4"
-    RED = "#d34a32"
-    BLUE = "#2f5fb3"
-    GOLD = "#b98525"
-    GREEN = "#2f8573"
-    LAV = "#6f5db3"
-    SOFT_RED = "#f5d8cf"
-    SOFT_BLUE = "#dbe6f6"
-    SOFT_GOLD = "#f5e7c2"
-    SOFT_GREEN = "#d7ede6"
-    SOFT_LAV = "#e7dff5"
+    PAPER, WHITE, INK, INK2, MUTED = "#f4efe3", "#fffdf8", "#1d2635", "#344054", "#6d7684"
+    RULE, RED, BLUE, GOLD, GREEN = "#cfc6b4", "#d34a32", "#2f5fb3", "#b98525", "#2f8573"
+    SOFT_BLUE, SOFT_GOLD, SOFT_RED = "#dbe6f6", "#f5e7c2", "#f5d8cf"
+    ACCENTS = [RED, BLUE, GOLD, GREEN]
 
-    def esc(s):
-        return html.escape(str(s), quote=True)
+    def txt(x, y, s, size=26, fill=INK, weight=800, anchor="start", cls="sans", extra=""):
+        return (f'<text x="{x}" y="{y}" font-size="{size}" fill="{fill}" font-weight="{weight}" '
+                f'text-anchor="{anchor}" dominant-baseline="middle" class="{cls}"{extra}>{_esc(s)}</text>')
 
-    def txt(x, y, s, size=28, fill=INK, weight=800, anchor="start", cls="sans", id=None, opacity=None, extra=""):
-        a = [f'x="{x}" y="{y}"', f'font-size="{size}"', f'fill="{fill}"', f'font-weight="{weight}"',
-             f'text-anchor="{anchor}"', 'dominant-baseline="middle"', f'class="{cls}"']
+    def rect(x, y, w, h, rx=22, fill=WHITE, stroke=INK, sw=1.5, extra=""):
+        return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" fill="{fill}" '
+                f'stroke="{stroke}" stroke-width="{sw}"{extra}/>')
+
+    def line(x1, y1, x2, y2, stroke=INK, sw=2, dash=None, extra=""):
+        d = f' stroke-dasharray="{dash}"' if dash else ""
+        return (f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{stroke}" '
+                f'stroke-width="{sw}" stroke-linecap="round"{d}{extra}/>')
+
+    def circle(cx, cy, r, fill=WHITE, stroke=INK, sw=1.5, extra=""):
+        return f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{fill}" stroke="{stroke}" stroke-width="{sw}"{extra}/>'
+
+    def ellipse(cx, cy, rx, ry, fill, stroke, sw=2, extra=""):
+        return f'<ellipse cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" fill="{fill}" stroke="{stroke}" stroke-width="{sw}"{extra}/>'
+
+    def g(id=None, content="", beat=None, cls=""):
+        attrs = []
         if id:
-            a.append(f'id="{id}"')
-        if opacity is not None:
-            a.append(f'opacity="{opacity}"')
-        if extra:
-            a.append(extra)
-        return f'<text {" ".join(a)}>{esc(s)}</text>'
-
-    def rich(x, y, spans, size=28, fill=INK, weight=800, anchor="start", cls="sans", id=None, opacity=None):
-        a = [f'x="{x}" y="{y}"', f'font-size="{size}"', f'fill="{fill}"', f'font-weight="{weight}"',
-             f'text-anchor="{anchor}"', 'dominant-baseline="middle"', f'class="{cls}"']
-        if id:
-            a.append(f'id="{id}"')
-        if opacity is not None:
-            a.append(f'opacity="{opacity}"')
-        inner = "".join(f'<tspan fill="{c}" font-weight="{w}">{esc(t)}</tspan>' if c or w else esc(t) for t, c, w in spans)
-        return f'<text {" ".join(a)}>{inner}</text>'
-
-    def rct(x, y, w, h, rx=24, fill=WHITE, stroke=INK, sw=1.6, id=None, opacity=None, extra=""):
-        a = [f'x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}"', f'fill="{fill}"', f'stroke="{stroke}"', f'stroke-width="{sw}"']
-        if id:
-            a.append(f'id="{id}"')
-        if opacity is not None:
-            a.append(f'opacity="{opacity}"')
-        if extra:
-            a.append(extra)
-        return f'<rect {" ".join(a)}/>'
-
-    def circ(cx, cy, r, fill=WHITE, stroke=INK, sw=1.6, id=None, opacity=None, extra=""):
-        a = [f'cx="{cx}" cy="{cy}" r="{r}"', f'fill="{fill}"', f'stroke="{stroke}"', f'stroke-width="{sw}"']
-        if id:
-            a.append(f'id="{id}"')
-        if opacity is not None:
-            a.append(f'opacity="{opacity}"')
-        if extra:
-            a.append(extra)
-        return f'<circle {" ".join(a)}/>'
-
-    def ell(cx, cy, rx, ry, fill="none", stroke=INK, sw=1.6, dash=None, id=None, opacity=None, extra=""):
-        a = [f'cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}"', f'fill="{fill}"', f'stroke="{stroke}"', f'stroke-width="{sw}"']
-        if dash:
-            a.append(f'stroke-dasharray="{dash}"')
-        if id:
-            a.append(f'id="{id}"')
-        if opacity is not None:
-            a.append(f'opacity="{opacity}"')
-        if extra:
-            a.append(extra)
-        return f'<ellipse {" ".join(a)}/>'
-
-    def line(x1, y1, x2, y2, stroke=INK, sw=2, dash=None, id=None, opacity=None, marker_end=None, extra=""):
-        a = [f'x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}"', f'stroke="{stroke}"', f'stroke-width="{sw}"', 'stroke-linecap="round"']
-        if dash:
-            a.append(f'stroke-dasharray="{dash}"')
-        if id:
-            a.append(f'id="{id}"')
-        if opacity is not None:
-            a.append(f'opacity="{opacity}"')
-        if marker_end:
-            a.append(f'marker-end="{marker_end}"')
-        if extra:
-            a.append(extra)
-        return f'<line {" ".join(a)}/>'
-
-    def path(d, fill="none", stroke="none", sw=0, id=None, opacity=None, dash=None, extra=""):
-        a = [f'd="{d}"', f'fill="{fill}"', f'stroke="{stroke}"', f'stroke-width="{sw}"', 'stroke-linecap="round"', 'stroke-linejoin="round"']
-        if id:
-            a.append(f'id="{id}"')
-        if opacity is not None:
-            a.append(f'opacity="{opacity}"')
-        if dash:
-            a.append(f'stroke-dasharray="{dash}"')
-        if extra:
-            a.append(extra)
-        return f'<path {" ".join(a)}/>'
-
-    def g(id=None, content="", cls="", extra="", opacity=None):
-        a = []
-        if id:
-            a.append(f'id="{id}"')
+            attrs.append(f'id="{id}"')
         if cls:
-            a.append(f'class="{cls}"')
-        if opacity is not None:
-            a.append(f'opacity="{opacity}"')
-        if extra:
-            a.append(extra)
-        return f'<g {" ".join(a)}>{content}</g>'
+            attrs.append(f'class="{cls}"')
+        if beat:
+            attrs.append(f'data-beat="{beat}"')
+        return f'<g {" ".join(attrs)}>{content}</g>' if attrs else f'<g>{content}</g>'
 
-    def pill(x, y, w, h, text, fill=WHITE, stroke=INK, color=INK, size=22, weight=800, rx=None, id=None, sw=1.5):
-        rx = h / 2 if rx is None else rx
-        return rct(x, y, w, h, rx, fill, stroke, sw, id=id) + txt(x + w / 2, y + h / 2 + 1, text, size=size, fill=color, weight=weight, anchor="middle")
-
-    def card(x, y, w, h, accent=None, rx=24, fill=WHITE, sw=1.6):
-        s = rct(x, y, w, h, rx, fill, INK, sw, extra='filter="url(#paperShadow)"')
+    def card(x, y, w, h, fill=WHITE, accent=None, rx=24):
+        out = rect(x, y, w, h, rx, fill, INK, 1.6, ' filter="url(#paperShadow)"')
         if accent:
-            s += rct(x + 24, y - 4, 86, 8, 4, accent, accent, 0)
-        return s
+            out += rect(x, y, 10, h, 5, accent, accent, 0)
+        return out
 
-    # ---------- defs ----------
-    defs = f"""
-    <defs>
-      <linearGradient id="paperGrad" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#f8f3e8"/>
-        <stop offset="0.55" stop-color="{PAPER}"/>
-        <stop offset="1" stop-color="#ebe2d0"/>
-      </linearGradient>
-      <radialGradient id="warmLight" cx="0.82" cy="0.12" r="0.65">
-        <stop offset="0" stop-color="#fff7df" stop-opacity="0.85"/>
-        <stop offset="1" stop-color="#fff7df" stop-opacity="0"/>
-      </radialGradient>
-      <radialGradient id="coolLight" cx="0.08" cy="0.92" r="0.55">
-        <stop offset="0" stop-color="#dbe6f6" stop-opacity="0.48"/>
-        <stop offset="1" stop-color="#dbe6f6" stop-opacity="0"/>
-      </radialGradient>
-      <linearGradient id="blueSoft" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#d7e4f8"/>
-        <stop offset="1" stop-color="#bcd1f1"/>
-      </linearGradient>
-      <linearGradient id="coralSoft" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#e96a50"/>
-        <stop offset="1" stop-color="#cc432c"/>
-      </linearGradient>
-      <linearGradient id="yellowSoft" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#f3dfae"/>
-        <stop offset="1" stop-color="#e6c77d"/>
-      </linearGradient>
-      <linearGradient id="lavSoft" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#d9cef0"/>
-        <stop offset="1" stop-color="#beacdf"/>
-      </linearGradient>
-      <linearGradient id="mintSoft" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#cfe9e1"/>
-        <stop offset="1" stop-color="#acd8cb"/>
-      </linearGradient>
-      <pattern id="grid" width="80" height="80" patternUnits="userSpaceOnUse">
-        <path d="M80 0H0V80" fill="none" stroke="#1d2635" stroke-opacity="0.055" stroke-width="1"/>
-        <circle cx="0" cy="0" r="1.5" fill="#1d2635" fill-opacity="0.10"/>
-      </pattern>
-      <filter id="paperShadow" x="-20%" y="-25%" width="140%" height="160%">
-        <feDropShadow dx="0" dy="9" stdDeviation="10" flood-color="#2b2116" flood-opacity="0.11"/>
-      </filter>
-      <filter id="stampShadow" x="-30%" y="-30%" width="160%" height="160%">
-        <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#2b2116" flood-opacity="0.16"/>
-      </filter>
-      <marker id="arrowInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-        <path d="M0 0L10 5L0 10Z" fill="{INK}"/>
-      </marker>
-      <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-        <path d="M0 0L10 5L0 10Z" fill="{RED}"/>
-      </marker>
-      <marker id="arrowGold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-        <path d="M0 0L10 5L0 10Z" fill="{GOLD}"/>
-      </marker>
-      <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-        <path d="M0 0L10 5L0 10Z" fill="{GREEN}"/>
-      </marker>
-    </defs>
-    """
+    def formula_card(x, y, w, h, text, size=44, accent=RED, fill=WHITE):
+        out = card(x, y, w, h, fill, accent)
+        lines = _wrap(text, max(8, int((w - 100) / (size * 0.72))))
+        lh = int(size * 1.42)
+        y0 = y + h / 2 - lh * (len(lines) - 1) / 2
+        for i, ln in enumerate(lines):
+            out += txt(x + 48, y0 + i * lh, ln, size, INK, 900, cls="serif")
+        return out
 
-    style = """
-    <style><![CDATA[
-    text{font-family:"Noto Sans CJK SC","Noto Sans SC",sans-serif;}
-    .serif{font-family:"Noto Serif CJK SC","Noto Serif CJK JP",serif;}
-    .mono{font-family:"DejaVu Sans Mono","Noto Sans CJK SC",monospace;}
-    .scene{opacity:0;visibility:hidden;}
-    .scene.active{opacity:1;visibility:visible;}
-    ]]></style>
-    """
+    def kicker(x, y, text, color=RED, size=23):
+        return (rect(x, y - 12, 8, 24, 3, color, color, 0) +
+                txt(x + 22, y, text, size, color, 900, extra=' letter-spacing="2"'))
 
-    # ---------- chrome ----------
-    chrome = []
-    chrome.append(f'<rect width="{W}" height="{H}" fill="url(#paperGrad)"/>')
-    chrome.append(f'<rect width="{W}" height="{H}" fill="url(#warmLight)"/>')
-    chrome.append(f'<rect width="{W}" height="{H}" fill="url(#coolLight)"/>')
-    chrome.append(f'<rect x="0" y="112" width="{W}" height="770" fill="url(#grid)" opacity="0.9"/>')
-    chrome.append(rct(64, 46, 20, 20, 4, RED, RED, 0))
-    chrome.append(txt(100, 57, "覆盖率 — 干扰守恒律", size=25, fill=INK, weight=900))
-    chrome.append(txt(438, 57, "AI 模型架构 × 概率论 · 注意力谱", size=19, fill=MUTED, weight=800, extra='letter-spacing="1.5"'))
-    chrome.append(txt(1856, 57, "COVERAGE − INTERFERENCE CONSERVATION LAW", size=14, fill=MUTED, weight=700, anchor="end", cls="mono", extra='letter-spacing="1.2"'))
-    chrome.append(line(64, 92, 1856, 92, INK, 1.5, opacity="0.35"))
-    chrome.append(rct(1436, 40, 420, 52, 14, WHITE, INK, 1.4, extra='filter="url(#paperShadow)"'))
-    chrome.append(txt(1462, 67, "SCENE", size=14, fill=MUTED, weight=800, cls="mono", extra='letter-spacing="1.5"'))
-    chrome.append(txt(1540, 67, "01", size=20, fill=RED, weight=900, cls="mono", id="actNum"))
-    chrome.append(txt(1596, 67, "开场 / 守恒律", size=18, fill=INK, weight=800, id="actLabel"))
-    chrome.append(f'<circle cx="1700" cy="790" r="310" fill="none" stroke="{INK}" stroke-opacity="0.05" stroke-width="1.5"/>')
-    chrome.append(f'<circle cx="1700" cy="790" r="250" fill="none" stroke="{INK}" stroke-opacity="0.04" stroke-width="1.5"/>')
-    chrome.append(rct(250, 898, 1420, 114, 22, INK, INK, 0, id="captionBarBg", extra='filter="url(#paperShadow)"'))
-    chrome.append(txt(960, 922, "", size=14, fill="#e2b65c", weight=900, anchor="middle", id="capKicker", extra='letter-spacing="2"'))
-    chrome.append(txt(960, 965, "", size=39, fill="#fffaf0", weight=900, anchor="middle", id="captionText"))
-    chrome.append(rct(64, 1040, 1792, 4, 2, "#d8cfbe", "none", 0, id="progressTrack"))
-    chrome.append(rct(64, 1040, 0, 4, 2, RED, "none", 0, id="progressBar"))
-    for x, y, rot in [(44, 122, 0), (1876, 122, 90), (1876, 884, 180), (44, 884, 270)]:
-        chrome.append(f'<g transform="translate({x} {y}) rotate({rot})">' + path("M0 0H22M0 0V22", stroke=INK, sw=1.6, opacity="0.4") + '</g>')
-
-    # ---------- scene 0 title ----------
-    s0 = []
-    l0 = []
-    l0.append(txt(112, 196, "AI 模型架构 × 概率论 · 注意力谱", size=23, fill=RED, weight=900, id="t-kicker", extra='letter-spacing="3"'))
-    l0.append(txt(112, 304, "覆盖与干扰，", size=104, fill=INK, weight=950, id="t-title1", cls="serif"))
-    l0.append(txt(112, 428, "总量守恒", size=112, fill=RED, weight=950, id="t-title2", cls="serif"))
-    l0.append(txt(114, 524, "覆盖率—干扰守恒律：列中心化注意力算子的一条精确约束", size=29, fill=INK2, weight=700, id="t-sub"))
-    l0.append(g("t-formula", rct(112, 596, 860, 96, 18, WHITE, INK, 1.6, extra='filter="url(#paperShadow)"') +
-                rct(112, 596, 10, 96, 5, RED, RED, 0) +
-                txt(150, 645, "M = UᵀKᵀQU   →   M̃ = ΠM", size=40, fill=INK, weight=900, cls="serif") +
-                txt(930, 645, "列中心化", size=21, fill=RED, weight=900, anchor="middle")))
-    s0.append(g("t-left", "".join(l0)))
-
-    r0 = []
-    r0.append(ell(1370, 425, 372, 272, "none", GOLD, 3, dash="12 11", id="t-shell-dash"))
-    r0.append(ell(1338, 415, 305, 222, "url(#blueSoft)", BLUE, 2.6))
-    r0.append(ell(1512, 506, 186, 140, "url(#coralSoft)", RED, 2.2))
-    r0.append(txt(996, 160, "总账本 · 总量守恒", size=26, fill=GOLD, weight=900))
-    r0.append(txt(1088, 316, "覆盖 Coverage", size=28, fill=INK, weight=900))
-    r0.append(txt(1358, 420, "被抓住的谱能量", size=22, fill=BLUE, weight=800, anchor="middle"))
-    r0.append(txt(1512, 498, "干扰", size=34, fill="#fffaf0", weight=950, anchor="middle"))
-    r0.append(txt(1512, 534, "Interference", size=16, fill="#fff2eb", weight=800, anchor="middle"))
-    r0.append(txt(1370, 800, "min( h , rank(U) , V − 1 )", size=24, fill=MUTED, weight=800, anchor="middle", cls="mono"))
-    s0.append(g("t-diagram", "".join(r0)))
-    badge0 = rct(1012, 690, 330, 82, 16, WHITE, INK, 1.6, extra='filter="url(#stampShadow)"')
-    badge0 += txt(1177, 718, "守恒：覆盖 ↔ 干扰", size=25, fill=RED, weight=950, anchor="middle")
-    badge0 += txt(1177, 750, "此消彼长 · 总量不变", size=17, fill=INK2, weight=700, anchor="middle")
-    s0.append(g("t-shell-label", badge0))
-    s0_scene = g("scene-title", "".join(s0), cls="scene")
-
-    # ---------- scene 1 prerequisites ----------
-    pre = []
-
-    def pre_bullet(x, y, col, head, sub):
-        item = rct(x, y - 14, 11, 11, 3, col, col, 0)
-        item += txt(x + 24, y - 16, head, size=23, fill=INK, weight=900)
-        item += txt(x + 24, y + 18, sub, size=18, fill=MUTED, weight=700)
-        return item
-
-    lp = card(100, 185, 552, 612, accent=BLUE)
-    lp += txt(132, 228, "前置 01 · 线性代数", size=20, fill=BLUE, weight=900, extra='letter-spacing="2"')
-    lp += txt(132, 282, "矩阵与谱", size=34, fill=INK, weight=900)
-    lp += pre_bullet(132, 368, BLUE, "矩阵 M", "d×V 的 U 相乘，得到 V×V")
-    lp += pre_bullet(132, 470, BLUE, "秩 rank(U)", "U 里线性无关的方向数")
-    lp += pre_bullet(132, 572, BLUE, "迹 tr 与 Frobenius 范数", "对角线之和；元素平方和开方")
-    lp += pre_bullet(132, 674, BLUE, "奇异值谱", "看能量铺在多少个方向上")
-    pre.append(g("pre-left", lp))
-
-    mp = card(684, 185, 552, 612, accent=GOLD)
-    mp += txt(716, 228, "前置 02 · 注意力", size=20, fill=GOLD, weight=900, extra='letter-spacing="2"')
-    mp += txt(716, 282, "一次线性注意力", size=34, fill=INK, weight=900)
-    mp += pre_bullet(716, 368, GOLD, "词嵌入 U", "d × V，V 是词表大小")
-    mp += pre_bullet(716, 470, GOLD, "投影 Q、K", "每个头 h × d")
-    mp += pre_bullet(716, 572, GOLD, "头数 H、头维 h", "Hh = d；残差流宽 d")
-    mp += pre_bullet(716, 674, GOLD, "每个头一个 M", "V × V 的双线性打分矩阵")
-    pre.append(g("pre-mid", mp))
-
-    rp = card(1268, 185, 552, 612, accent=RED)
-    rp += txt(1300, 228, "前置 03 · Softmax", size=20, fill=RED, weight=900, extra='letter-spacing="2"')
-    rp += txt(1300, 282, "逐列平移不变", size=34, fill=INK, weight=900)
-    rp += rct(1300, 324, 488, 76, 16, SOFT_GOLD, GOLD, 1.4)
-    rp += txt(1544, 363, "softmax(z + c) = softmax(z)", size=25, fill=INK, weight=900, anchor="middle", cls="serif")
-    rp += pre_bullet(1300, 454, RED, "逐列平移", "每一列同时加同一个常数")
-    rp += pre_bullet(1301, 544, RED, "输出不变", "所以列均值不携带信息")
-    rp += pre_bullet(1301, 634, RED, "投影 Π", "Π = I − (1/V) 11ᵀ：把均值减掉")
-    rp += txt(1301, 730, "在 M 上就是列中心化：M̃ = ΠM", size=21, fill=RED, weight=900)
-    pre.append(g("pre-right", rp))
-    pre.append(g("pre-note", txt(960, 858, "记不清就暂停回看 —— 后面每个概念第一次出现时，都会配图再讲一遍", size=23, fill=INK2, weight=800, anchor="middle")))
-    s_pre_scene = g("scene-prereq", "".join(pre), cls="scene")
-
-    # ---------- scene 2 operator ----------
-    s2 = []
-    l2 = card(95, 185, 990, 640, accent=BLUE)
-    l2 += txt(135, 228, "定义 · OPERATOR", size=20, fill=BLUE, weight=900, extra='letter-spacing="2"')
-    l2 += txt(135, 282, "列中心化双线性注意力算子", size=34, fill=INK, weight=900)
-    opf = rct(135, 326, 910, 140, 22, WHITE, INK, 1.6, extra='filter="url(#paperShadow)"')
-    opf += rct(135, 350, 10, 92, 5, BLUE, BLUE, 0)
-    opf += txt(600, 376, "M = Uᵀ Kᵀ Q U", size=48, fill=INK, weight=950, anchor="middle", cls="serif")
-    opf += txt(600, 432, "每个头一个 V × V 的双线性打分矩阵", size=21, fill=MUTED, weight=700, anchor="middle")
-    l2 += g("op-formula", opf)
-    shapes = pill(135, 500, 270, 56, "U : d × V", fill=SOFT_BLUE, stroke=BLUE, color=BLUE, size=22)
-    shapes += pill(425, 500, 290, 56, "Q, K : h × d", fill=SOFT_GOLD, stroke=GOLD, color="#7a5510", size=22)
-    shapes += pill(735, 500, 310, 56, "M : V × V", fill=SOFT_RED, stroke=RED, color=RED, size=22)
-    l2 += g("op-shapes", shapes)
-    l2 += g("op-desc", txt(135, 606, "U 是词嵌入，Q 和 K 是各头投影", size=26, fill=INK, weight=800) +
-            txt(135, 652, "链式维度：V×d · d×h · h×d · d×V  →  V×V", size=21, fill=MUTED, weight=700) +
-            rct(135, 700, 910, 74, 16, SOFT_BLUE, BLUE, 1.2) +
-            txt(590, 738, "M 的每一列：一个 token 与全部 token 的双线性打分", size=21, fill=BLUE, weight=800, anchor="middle"))
-    s2.append(g("op-left-card", l2))
-
-    r2 = card(1115, 185, 705, 640, accent=RED)
-    r2 += txt(1155, 228, "列中心化 · CENTERING", size=20, fill=RED, weight=900, extra='letter-spacing="2"')
-    r2 += txt(1155, 300, "M̃ = Π M", size=46, fill=INK, weight=950, cls="serif")
-    r2 += rct(1155, 336, 625, 68, 14, SOFT_GOLD, GOLD, 1.3)
-    r2 += txt(1467, 371, "Π = I − (1/V) · 1 1ᵀ", size=27, fill=INK, weight=900, anchor="middle", cls="serif")
-    grid = []
-    fills = [SOFT_BLUE, WHITE, SOFT_BLUE, WHITE, SOFT_BLUE, WHITE]
-    for row in range(5):
-        for col in range(6):
-            gx, gy = 1226 + col * 82, 428 + row * 44
-            hi_col = col == 3
-            grid.append(rct(gx, gy, 70, 36, 8, SOFT_RED if hi_col else fills[col], RED if hi_col else BLUE, 2.2 if hi_col else 1.0))
-    r2 += g("op-grid", "".join(grid))
-    r2 += g("op-grid-cap", txt(1467, 668, "高亮列：整列减去列均值", size=19, fill=RED, weight=800, anchor="middle"))
-    r2 += g("op-note", rct(1155, 700, 625, 92, 16, SOFT_RED, RED, 1.3))
-    r2 += g("op-note-text", txt(1467, 734, "Π 减掉的 = 逐列常数部分", size=22, fill=RED, weight=900, anchor="middle") +
-            txt(1467, 768, "正是 Softmax 精确的平移对称性", size=19, fill=INK2, weight=700, anchor="middle"))
-    s2.append(g("op-right-card", r2))
-    s2_scene = g("scene-operator", "".join(s2), cls="scene")
-
-    # ---------- scene 3 invariance ----------
-    s3 = []
-    l3 = card(95, 185, 900, 640, accent=GOLD)
-    l3 += txt(135, 228, "关键事实 · SHIFT", size=20, fill=GOLD, weight=900, extra='letter-spacing="2"')
-    l3 += txt(135, 282, "给 M 加逐列常数", size=34, fill=INK, weight=900)
-    inv_left = rct(135, 332, 820, 86, 18, WHITE, INK, 1.4) + txt(545, 375, "M  →  M + 1 aᵀ", size=38, fill=INK, weight=900, anchor="middle", cls="serif")
-    inv_left += txt(545, 448, "↓  左乘 Π", size=22, fill=MUTED, weight=800, anchor="middle")
-    inv_left += rct(135, 474, 820, 86, 18, SOFT_GOLD, GOLD, 1.5) + txt(545, 517, "Π(M + 1 aᵀ) = ΠM", size=38, fill=INK, weight=900, anchor="middle", cls="serif")
-    inv_left += txt(135, 610, "• 每一列都加上同一个数 a_j", size=24, fill=INK, weight=800)
-    inv_left += txt(135, 654, "• 列均值被 Π 整体抹掉，M̃ 纹丝不动", size=24, fill=INK, weight=800)
-    inv_left += pill(135, 708, 820, 58, "M 加逐列常数  →  中心化结果完全不变", fill=WHITE, stroke=GOLD, color=GOLD, size=21)
-    l3 += g("inv-left", inv_left)
-    s3.append(g("inv-left-card", l3))
-
-    inv_items = [
-        ("1", "覆盖率", "注意力抓住的谱能量", BLUE, SOFT_BLUE),
-        ("2", "干扰的变异系数", "离散程度，归一后不变", RED, SOFT_RED),
-        ("3", "方差信号比", "信号方差 ÷ 噪声方差", GOLD, SOFT_GOLD),
-        ("4", "谱有效秩", "(tr)² / ‖·‖_F²", GREEN, SOFT_GREEN),
-    ]
-    for k, (num, title, sub, col, soft) in enumerate(inv_items):
-        yy = 200 + k * 126
-        c = rct(1040, yy, 780, 112, 20, WHITE, INK, 1.4, extra='filter="url(#paperShadow)"')
-        c += rct(1040, yy + 18, 10, 76, 5, col, col, 0)
-        c += circ(1092, yy + 56, 24, col, col, 0) + txt(1092, yy + 57, num, size=15, fill=WHITE, weight=900, anchor="middle", cls="mono")
-        c += txt(1134, yy + 40, title, size=28, fill=INK, weight=900)
-        c += txt(1134, yy + 78, sub, size=19, fill=MUTED, weight=700)
-        s3.append(g(f"inv-{k+1}", c))
-    s3.append(g("inv-exact", rct(1040, 712, 780, 64, 16, INK, INK, 0) +
-                txt(1430, 745, "覆盖 ↔ 干扰：精确交换，不是近似", size=23, fill="#fffaf0", weight=900, anchor="middle")))
-    s3_scene = g("scene-invariance", "".join(s3), cls="scene")
-
-    # ---------- scene 4 ledger ----------
-    s4 = []
-    l4 = card(95, 185, 1060, 650, accent=BLUE)
-    l4 += txt(135, 228, "守恒账本 · LEDGER", size=20, fill=BLUE, weight=900, extra='letter-spacing="2"')
-    l4 += txt(135, 282, "覆盖率 + 干扰 = 不变量", size=34, fill=INK, weight=900)
-    bars = []
-    x0, wtot = 140, 960
-    for k, (frac, name) in enumerate([(0.70, "情形 A"), (0.50, "情形 B"), (0.35, "情形 C")]):
-        by = 330 + k * 148
-        bars.append(txt(140, by - 20, f"{name}：覆盖 {int(frac*100)}% · 干扰 {int((1-frac)*100)}%", size=19, fill=MUTED, weight=800))
-        bw = wtot * frac
-        iw = wtot - bw
-        bars.append(rct(140, by, bw, 92, 18, "url(#blueSoft)", BLUE, 2.2))
-        bars.append(rct(140 + bw, by, iw, 92, 18, "url(#coralSoft)", RED, 2.2))
-        if bw > 120:
-            bars.append(txt(140 + bw / 2, by + 47, f"覆盖 {int(frac*100)}%", size=25, fill=BLUE, weight=900, anchor="middle"))
-        bars.append(txt(140 + bw + iw / 2, by + 47, f"干扰 {int((1-frac)*100)}%", size=23, fill="#fffaf0", weight=900, anchor="middle"))
-    l4 += g("ld-bars", "".join(bars))
-    l4 += g("ld-note", txt(140, 786, "总长度（总量）固定：一边变长，另一边就变短", size=23, fill=INK, weight=800))
-    s4.append(g("ld-left-card", l4))
-
-    r4 = card(1185, 185, 635, 650, accent=GOLD)
-    ld_right = txt(1225, 228, "读法 · HOW TO READ", size=20, fill=GOLD, weight=900, extra='letter-spacing="2"')
-    ld_right += rct(1225, 290, 555, 112, 18, WHITE, INK, 1.3) + rct(1225, 308, 10, 76, 5, BLUE, BLUE, 0)
-    ld_right += txt(1258, 328, "覆盖率 Coverage", size=25, fill=INK, weight=900) + txt(1258, 366, "注意力抓住的谱能量", size=19, fill=MUTED, weight=700)
-    ld_right += rct(1225, 420, 555, 112, 18, WHITE, INK, 1.3) + rct(1225, 438, 10, 76, 5, RED, RED, 0)
-    ld_right += txt(1258, 458, "干扰 Interference", size=25, fill=INK, weight=900) + txt(1258, 496, "谱上没抓住的残余", size=19, fill=MUTED, weight=700)
-    ld_right += txt(1258, 620, "↑ 覆盖率", size=44, fill=BLUE, weight=950)
-    ld_right += txt(1258, 696, "↓ 干扰", size=44, fill=RED, weight=950)
-    ld_right += txt(1600, 658, "一增一减", size=26, fill=INK, weight=900, anchor="middle")
-    ld_right += txt(1600, 700, "总量不变", size=26, fill=GOLD, weight=900, anchor="middle")
-    r4 += g("ld-right", ld_right)
-    s4.append(g("ld-right-card", r4))
-    s4_scene = g("scene-ledger", "".join(s4), cls="scene")
-
-    # ---------- scene 5 rank ----------
-    s5 = []
-    l5 = card(95, 185, 900, 640, accent=BLUE)
-    l5 += txt(135, 228, "谱有效秩 · EFFECTIVE RANK", size=20, fill=BLUE, weight=900, extra='letter-spacing="2"')
-    l5 += txt(135, 282, "怎么量化上界？", size=34, fill=INK, weight=900)
-    rkf = rct(135, 326, 820, 146, 22, WHITE, INK, 1.6, extra='filter="url(#paperShadow)"')
-    rkf += rct(135, 350, 10, 98, 5, BLUE, BLUE, 0)
-    rkf += txt(555, 374, "eff-rank = (tr M̃)² / ‖M̃‖_F²", size=36, fill=INK, weight=950, anchor="middle", cls="serif")
-    rkf += txt(555, 432, "迹平方 ÷ Frobenius 范数平方", size=21, fill=MUTED, weight=700, anchor="middle")
-    l5 += g("rk-formula", rkf)
-    spec = []
-    heights = [168, 104, 78, 60, 48, 38, 30, 24, 19, 15]
-    for i, hh in enumerate(heights):
-        bx = 160 + i * 68
-        spec.append(rct(bx, 770 - hh, 38, hh, 8, "url(#blueSoft)", BLUE, 1.6))
-    spec.append(line(145, 772, 835, 772, INK, 1.8, opacity="0.6"))
-    spec.append(txt(160, 804, "奇异值谱示意：越铺得开，有效秩越大", size=18, fill=MUTED, weight=700))
-    l5 += g("rk-spec", "".join(spec))
-    s5.append(g("rk-left-card", l5))
-
-    rk_rows = [
-        ("1", "头维度 h", "KᵀQ 的秩至多为 h", BLUE, SOFT_BLUE),
-        ("2", "嵌入秩 rank(U)", "M 被 U 从两边夹住，秩 ≤ rank(U)", GOLD, SOFT_GOLD),
-        ("3", "中心化维度 V − 1", "Π 抹掉 1 维列均值，秩再少 1", RED, SOFT_RED),
-    ]
-    for k, (num, title, sub, col, soft) in enumerate(rk_rows):
-        yy = 195 + k * 122
-        c = rct(1040, yy, 780, 108, 20, WHITE, INK, 1.4, extra='filter="url(#paperShadow)"')
-        c += rct(1040, yy + 18, 10, 72, 5, col, col, 0)
-        c += circ(1092, yy + 54, 24, col, col, 0) + txt(1092, yy + 55, num, size=15, fill=WHITE, weight=900, anchor="middle", cls="mono")
-        c += txt(1134, yy + 40, title, size=27, fill=INK, weight=900)
-        c += txt(1134, yy + 76, sub, size=19, fill=MUTED, weight=700)
-        s5.append(g(f"rk-{k+1}", c))
-    s5.append(g("rk-min", rct(1040, 600, 780, 112, 22, INK, INK, 0, extra='filter="url(#paperShadow)"') +
-                txt(1430, 640, "谱有效秩 ≤ min( h, rank(U), V − 1 )", size=29, fill="#fffaf0", weight=950, anchor="middle", cls="serif") +
-                txt(1430, 682, "三者取最小：谁先卡住，谁决定上限", size=19, fill="#e2e6ec", weight=700, anchor="middle")))
-    s5.append(txt(1430, 762, "这也是守恒律里唯一需要算的量", size=21, fill=MUTED, weight=800, anchor="middle"))
-    s5_scene = g("scene-rank", "".join(s5), cls="scene")
-
-    # ---------- scene 6 unified ----------
-    s6 = []
-    l6 = card(95, 185, 860, 640, accent=BLUE)
-    l6 += txt(135, 228, "瓶颈 A · HEAD DIMENSION", size=20, fill=BLUE, weight=900, extra='letter-spacing="2"')
-    l6 += txt(135, 288, "头维度不足", size=38, fill=INK, weight=900)
-    l6 += txt(135, 342, "h 把上界压住：KᵀQ 最多给出 h 个方向", size=22, fill=INK2, weight=700)
-    un_l = l6
-    un_l += rct(135, 404, 290, 74, 18, "url(#blueSoft)", BLUE, 2.2) + txt(280, 443, "头维度 h", size=27, fill=BLUE, weight=900, anchor="middle")
-    un_l += txt(452, 443, "小", size=26, fill=RED, weight=900)
-    un_l += rct(135, 510, 780, 74, 18, "none", GOLD, 2.4, extra='stroke-dasharray="12 9"')
-    un_l += txt(525, 548, "谱有效秩的上界被压到 h", size=25, fill=GOLD, weight=900, anchor="middle")
-    un_l += txt(135, 640, "h 越小 → 能覆盖的方向越少", size=22, fill=INK, weight=800)
-    un_l += txt(135, 686, "哪怕嵌入本身很丰富，也施展不开", size=20, fill=MUTED, weight=700)
-    s6.append(g("un-left", un_l))
-
-    r6 = card(965, 185, 855, 640, accent=RED)
-    r6 += txt(1005, 228, "瓶颈 B · ANISOTROPY", size=20, fill=RED, weight=900, extra='letter-spacing="2"')
-    r6 += txt(1005, 288, "表示各向异性过强", size=38, fill=INK, weight=900)
-    r6 += txt(1005, 342, "嵌入的有效秩太小：能量挤在少数方向", size=22, fill=INK2, weight=700)
-    skew = [270, 46, 32, 24, 18, 14, 10, 8]
-    for i, hh in enumerate(skew):
-        bx = 1012 + i * 98
-        col = RED if i == 0 else GOLD
-        fill = "url(#coralSoft)" if i == 0 else "url(#yellowSoft)"
-        r6 += rct(bx, 720 - hh, 52, hh, 8, fill, col, 1.8)
-    r6 += line(1000, 722, 1815, 722, INK, 1.8, opacity="0.6")
-    r6 += txt(1038, 392, "少数方向吃掉能量", size=21, fill=RED, weight=800)
-    r6 += txt(1005, 770, " ", size=21, fill=INK, weight=800)
-    s6.append(g("un-right", r6))
-    s6.append(g("un-same", rct(410, 748, 1100, 68, 18, INK, INK, 0, extra='filter="url(#paperShadow)"') +
-                txt(960, 783, "在这条守恒律里：它们是同一个量 —— 谱有效秩", size=28, fill="#fffaf0", weight=950, anchor="middle")))
-    s6_scene = g("scene-unified", "".join(s6), cls="scene")
-
-    # ---------- scene 7 multihead ----------
-    s7 = []
-    l7 = card(95, 185, 960, 640, accent=GOLD)
-    l7 += txt(135, 228, "多头能摊薄干扰吗？", size=20, fill=RED, weight=900, extra='letter-spacing="2"')
-    l7 += txt(135, 284, "H 个头，每头 h 维，Hh = d", size=34, fill=INK, weight=900)
-    for hd in range(4):
-        hx = 135 + hd * 214
-        hc = rct(hx, 332, 190, 200, 18, WHITE, INK, 1.5)
-        hc += txt(hx + 95, 362, f"头 {hd+1}", size=21, fill=GOLD, weight=900, anchor="middle")
-        for j in range(4):
-            hc += rct(hx + 28 + j * 36, 390, 26, 88, 6, "url(#yellowSoft)", GOLD, 1.4)
-        hc += txt(hx + 95, 508, "h 维", size=18, fill=MUTED, weight=700, anchor="middle")
-        l7 += hc
-    l7 += txt(135, 562, "示意：H = 4，h = 4，d = 16；头再多，都从同一条残差流切出来", size=19, fill=MUTED, weight=700)
-    l7 += pill(135, 600, 880, 62, "H · h = d ：头的总维度不超过残差流宽度", fill=SOFT_GOLD, stroke=GOLD, color="#7a5510", size=22)
-    l7 += g("mh-no", f'<g transform="rotate(-4 800 742)">' + rct(600, 696, 390, 92, 20, WHITE, RED, 3.4, extra='filter="url(#stampShadow)"') +
-            txt(795, 743, "不能摊薄", size=44, fill=RED, weight=950, anchor="middle") + '</g>')
-    s7.append(g("mh-left-card", l7))
-
-    r7 = card(1090, 185, 730, 640, accent=RED)
-    mhc = txt(1125, 228, "容量条件 · CAPACITY", size=20, fill=RED, weight=900, extra='letter-spacing="2"')
-    mhc += txt(1455, 300, "词表大小 |Voc|", size=25, fill=MUTED, weight=800, anchor="middle")
-    mhc += txt(1455, 388, "|Voc| > d + H", size=52, fill=INK, weight=950, anchor="middle", cls="serif")
-    mhc += txt(1455, 462, "↓", size=38, fill=RED, weight=900, anchor="middle")
-    mhc += txt(1455, 540, "干扰消不掉", size=46, fill=RED, weight=950, anchor="middle")
-    mhc += rct(1135, 600, 640, 98, 18, SOFT_RED, RED, 1.3)
-    mhc += txt(1455, 634, "H 个头、每头 h 维（Hh = d）", size=22, fill=INK, weight=800, anchor="middle")
-    mhc += txt(1455, 668, "词表一旦超过 d + H，余量就不够了", size=19, fill=INK2, weight=700, anchor="middle")
-    mhc += txt(1455, 750, "多出来的词表方向，就是消不掉的干扰", size=20, fill=MUTED, weight=700, anchor="middle")
-    r7 += g("mh-cond", mhc)
-    s7.append(g("mh-right-card", r7))
-    s7_scene = g("scene-multihead", "".join(s7), cls="scene")
-
-    # ---------- scene 8 attention sink ----------
-    s8 = []
-    l8 = card(95, 185, 960, 640, accent=LAV)
-    l8 += txt(135, 228, "ATTENTION SINK", size=20, fill=LAV, weight=900, extra='letter-spacing="2"')
-    l8 += txt(135, 284, "每个头留一维给 sink", size=34, fill=INK, weight=900)
-    l8 += txt(135, 336, "h ≥ 2：至少一维不被内容使用", size=22, fill=INK2, weight=700)
-    skd = []
-    for hd in range(2):
-        hx = 140 + hd * 430
-        hc = rct(hx, 386, 400, 204, 18, WHITE, INK, 1.5)
-        hc += txt(hx + 200, 418, f"头 {hd+1}", size=22, fill=LAV, weight=900, anchor="middle")
-        for j in range(4):
-            bx = hx + 40 + j * 86
-            if j == 3:
-                hc += rct(bx, 446, 60, 84, 8, SOFT_LAV, LAV, 2.4, extra='stroke-dasharray="7 5"')
-                hc += txt(bx + 30, 550, "sink", size=17, fill=LAV, weight=900, anchor="middle", cls="mono")
+    def bullets(x, y, w, items, beat_keys, accent=BLUE, line_h=150, gap=26, size=29):
+        out = ""
+        for i, item in enumerate(items):
+            title = item if isinstance(item, str) else item.get("title", "")
+            body = "" if isinstance(item, str) else item.get("text", "")
+            by = y + i * (line_h + gap)
+            bk = beat_keys[min(i, len(beat_keys) - 1)] if beat_keys else None
+            inner = rect(22, 0, 60, 60, 16, accent, accent, 0, ' opacity="0.14"')
+            inner += txt(52, 31, f"{i + 1:02d}", 22, accent, 900, "middle", "mono")
+            if body:
+                inner += txt(108, 32, title, size + 3, INK, 900)
+                for k, ln in enumerate(_wrap(body, int((w - 150) / (size * 0.95)))[:2]):
+                    inner += txt(108, 76 + k * 36, ln, size - 3, INK2, 700)
             else:
-                hc += rct(bx, 446, 60, 84, 8, "url(#lavSoft)", LAV, 1.6)
-        skd.append(hc)
-    l8 += g("sk-dims", "".join(skd))
-    l8 += pill(135, 600, 880, 62, "每头让出 1 维  →  总共让出 H 维", fill=SOFT_LAV, stroke=LAV, color=LAV, size=22)
-    l8 += txt(135, 704, "原本容量 d + H，再减去 H", size=23, fill=INK, weight=800)
-    s8.append(g("sk-left-card", l8))
+                for k, ln in enumerate(_wrap(title, int((w - 150) / (size * 0.95)))[:2]):
+                    inner += txt(108, 40 + k * 38, ln, size, INK, 800)
+            out += g(beat=bk, content=f'<g transform="translate({x},{by})">{inner}</g>')
+        return out
 
-    r8 = card(1090, 185, 730, 640, accent=RED)
-    skt = txt(1125, 228, "收紧后的条件", size=20, fill=RED, weight=900, extra='letter-spacing="2"')
-    skt += rct(1135, 270, 640, 104, 18, WHITE, INK, 1.4, extra='filter="url(#paperShadow)"')
-    skt += txt(1455, 323, "d + H − H = d", size=40, fill=INK, weight=900, anchor="middle", cls="serif")
-    skt += txt(1455, 462, "V ≤ d", size=68, fill=GREEN, weight=950, anchor="middle", cls="serif")
-    skt += txt(1455, 530, "词表不超过 d，才可能把干扰消干净", size=23, fill=INK, weight=800, anchor="middle")
-    skt += rct(1135, 590, 640, 92, 16, SOFT_RED, RED, 1.3)
-    skt += txt(1455, 637, "V > d  ⇒  干扰不可避免", size=28, fill=RED, weight=950, anchor="middle")
-    skt += txt(1455, 744, "每头至少要 h ≥ 2，否则连 sink 都放不下", size=19, fill=MUTED, weight=700, anchor="middle")
-    r8 += g("sk-tight", skt)
-    s8.append(g("sk-right-card", r8))
-    s8_scene = g("scene-sink", "".join(s8), cls="scene")
+    def render_scene(i, sc, vcfg):
+        L = vcfg.get("layout", {"type": "cards"})
+        typ = L.get("type", "cards")
+        keys = list(sc.get("beats", {}).keys()) or ["a"]
+        s = kicker(110, 168, L.get("kicker", sc.get("label", "")))
+        accent = ACCENTS[i % len(ACCENTS)]
 
-    # ---------- scene 9 corollary ----------
-    s9 = []
-    l9 = card(110, 200, 980, 560, accent=RED)
-    col = txt(150, 246, "推论 · COROLLARY", size=20, fill=RED, weight=900, extra='letter-spacing="2"')
-    col += txt(150, 344, "多头的意义", size=50, fill=INK, weight=950, cls="serif")
-    col += txt(150, 430, "≠ 摊薄干扰", size=60, fill=RED, weight=950, cls="serif")
-    col += line(222, 432, 470, 432, RED, 5)
-    l9 += g("co-left", col)
-    co_out = txt(150, 546, "容量之外再加头", size=42, fill=INK, weight=900)
-    co_out += txt(150, 630, "没有出路", size=54, fill=RED, weight=950, cls="serif")
-    co_out += txt(150, 704, "多出来的头，不增加可消干扰的容量", size=22, fill=MUTED, weight=700)
-    l9 += g("co-out", co_out)
-    s9.append(g("co-left-card", l9))
+        if typ == "hero":
+            s += g(beat=keys[0], content=(
+                txt(110, 296, _wrap(L.get("title", ACT.get("title", "")), 13)[0], 72, INK, 950, cls="serif") +
+                "".join(txt(110, 296 + 84 * (k + 1), ln, 72, RED if k else INK, 950, cls="serif")
+                        for k, ln in enumerate(_wrap(L.get("title", ACT.get("title", "")), 13)[1:2])) +
+                txt(112, 470, L.get("note", ""), 30, INK2, 700)))
+            fh = 130
+            s += g(beat=keys[min(1, len(keys) - 1)], content=formula_card(110, 560, 900, fh, L.get("formula", ""), 42, RED))
+            c1 = ellipse(1400, 452, 360, 268, "url(#blueSoft)", BLUE, 2.6)
+            c2 = ellipse(1400, 452, 220, 160, "url(#coralSoft)", RED, 2.2)
+            c3 = ellipse(1400, 452, 110, 80, WHITE, INK, 1.6)
+            deco = ellipse(1400, 440, 430, 320, "none", GOLD, 2.6, ' stroke-dasharray="12 11"') + c1 + c2 + c3
+            deco += txt(1400, 452, "SVG", 44, INK, 950, "middle", "mono")
+            deco += txt(1400, 800, _wrap(ACT.get("subtitle", ""), 42)[0], 22, MUTED, 800, "middle")
+            s += g(beat=keys[min(1, len(keys) - 1)], content=deco)
+            return s
 
-    r9 = card(1120, 200, 700, 560, accent=GREEN)
-    cor = txt(1160, 246, "真正决定上限的是", size=20, fill=GREEN, weight=900, extra='letter-spacing="2"')
-    cor += txt(1160, 300, "三者的平衡", size=40, fill=INK, weight=950, cls="serif")
-    for k, (label, colr, soft) in enumerate([("头数与头维  H · h", BLUE, SOFT_BLUE), ("嵌入秩  rank(U)", GOLD, SOFT_GOLD), ("词表大小  |Voc|", RED, SOFT_RED)]):
-        yy = 344 + k * 94
-        cor += rct(1160, yy, 620, 76, 18, soft, colr, 1.6)
-        cor += circ(1202, yy + 38, 16, colr, colr, 0)
-        cor += txt(1234, yy + 39, label, size=25, fill=INK, weight=900)
-    cor += pill(1160, 636, 620, 64, "容量之内才有解", fill=INK, stroke=INK, color="#fffaf0", size=24, rx=18)
-    r9 += g("co-right", cor)
-    s9.append(g("co-right-card", r9))
-    s9_scene = g("scene-corollary", "".join(s9), cls="scene")
+        if typ == "cards":
+            items = L.get("items", [])[:3]
+            n = max(1, len(items))
+            gap = 34
+            cw = int((1700 - gap * (n - 1)) / n)
+            for k, it in enumerate(items):
+                x = 110 + k * (cw + gap)
+                inner = rect(x, 240, cw, 520, 26, WHITE, INK, 1.6, ' filter="url(#paperShadow)"')
+                inner += rect(x, 240, cw, 16, 8, ACCENTS[k % len(ACCENTS)], ACCENTS[k % len(ACCENTS)], 0)
+                inner += txt(x + 36, 310, f"{k + 1:02d}", 28, ACCENTS[k % len(ACCENTS)], 900, cls="mono")
+                inner += txt(x + 36, 390, it.get("title", ""), 42, INK, 900)
+                for j, ln in enumerate(_wrap(it.get("text", ""), int((cw - 72) / 30))[:4]):
+                    inner += txt(x + 36, 468 + j * 44, ln, 30, INK2, 700)
+                inner += line(x + 36, 700, x + cw - 36, 700, RULE, 1.5)
+                s += g(beat=keys[min(k, len(keys) - 1)], content=inner)
+            return s
 
-    # ---------- scene 10 closing ----------
-    s10 = []
-    s10.append(txt(110, 206, "一句话收束 · TAKEAWAY", size=23, fill=RED, weight=900, extra='letter-spacing="3"', id="c-kicker"))
-    s10.append(g("c-line1", txt(110, 336, "覆盖与干扰此消彼长，", size=64, fill=INK, weight=950, cls="serif")))
-    s10.append(g("c-line2", txt(110, 446, "总量守恒。", size=96, fill=RED, weight=950, cls="serif")))
-    panel = rct(1080, 196, 740, 300, 26, WHITE, INK, 1.5, extra='filter="url(#paperShadow)"')
-    panel += rct(1104, 192, 86, 8, 4, GOLD, GOLD, 0)
-    panel += txt(1116, 244, "守恒律 · CONSERVATION", size=19, fill=GOLD, weight=900, extra='letter-spacing="2"')
-    panel += txt(1116, 316, "M → M + 1 aᵀ", size=30, fill=INK, weight=900, cls="serif")
-    panel += txt(1116, 378, "Π(M + 1 aᵀ) = ΠM", size=32, fill=RED, weight=900, cls="serif")
-    panel += txt(1116, 444, "覆盖 ↑   干扰 ↓   总量不变", size=26, fill=INK2, weight=800)
-    s10.append(panel)
-    flow = []
-    fcards = [
-        ("M̃ = ΠM", "列中心化 · 逐列平移", BLUE, SOFT_BLUE),
-        ("四个量不变", "覆盖 · 干扰 · 方差信号比 · 有效秩", GREEN, SOFT_GREEN),
-        ("≤ min(h, rank U, V−1)", "谱有效秩的三重上界", GOLD, SOFT_GOLD),
-        ("V > d+H ⇒ 无解", "每头留 sink 后：V > d", RED, SOFT_RED),
-    ]
-    for k, (title, sub, colr, soft) in enumerate(fcards):
-        fx = 110 + k * 430
-        flow.append(rct(fx, 540, 400, 150, 22, WHITE, INK, 1.5, extra='filter="url(#paperShadow)"'))
-        flow.append(rct(fx + 22, 536, 68, 7, 3, colr, colr, 0))
-        flow.append(txt(fx + 200, 602, title, size=27, fill=INK, weight=950, anchor="middle", cls="serif"))
-        flow.append(txt(fx + 200, 650, sub, size=17, fill=MUTED, weight=700, anchor="middle"))
-        if k < 3:
-            flow.append(txt(fx + 415, 615, "→", size=26, fill=RED, weight=900, anchor="middle"))
-    s10.append(g("c-flow", "".join(flow)))
-    s10.append(g("c-badge", pill(330, 742, 1260, 68, "头维度 × 表示各向异性 = 同一条约束的两面", fill=INK, stroke=INK, color="#fffaf0", size=26, rx=20)))
-    s10_scene = g("scene-closing", "".join(s10), cls="scene")
+        if typ == "split":
+            left_bk = keys[0]
+            right_bk = keys[min(1, len(keys) - 1)]
+            body = card(110, 240, 800, 540, WHITE, accent)
+            body += formula_card(160, 320, 700, 210, L.get("formula", ""), 40, accent)
+            for j, ln in enumerate(_wrap(L.get("formula_note", ""), 24)[:3]):
+                body += txt(160, 600 + j * 42, ln, 28, INK2, 700)
+            s += g(beat=left_bk, content=body)
+            s += g(beat=right_bk, content=bullets(950, 250, 850, L.get("items", []), [right_bk], accent, line_h=190, gap=30, size=31))
+            return s
 
-    scenes_html = "\n".join([s0_scene, s_pre_scene, s2_scene, s3_scene, s4_scene, s5_scene, s6_scene, s7_scene, s8_scene, s9_scene, s10_scene])
+        if typ == "list":
+            s += bullets(110, 248, 1700, L.get("items", []), [keys[min(k, len(keys) - 1)] for k in range(len(L.get("items", [])))], accent, line_h=158, gap=26, size=32)
+            return s
 
-    svg = f'''<?xml version="1.0" encoding="UTF-8"?>
-    <svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMid meet">
-    {defs}
-    {style}
-    {''.join(t['xml'] for t in TRACKS)}
-    <rect width="{W}" height="{H}" fill="{PAPER}"/>
-    {''.join(chrome)}
-    {scenes_html}
-    <script><![CDATA[{LIB_JS}]]></script>
-    <script><![CDATA[
-    const TIMELINE = {json.dumps(TIMELINE, ensure_ascii=False)};
-    {ANIM}
-    ]]></script>
-    </svg>
-    '''
-    OUT.parent.mkdir(exist_ok=True)
-    OUT.write_text(svg, encoding="utf-8")
-    print(json.dumps({"svg": str(OUT), "bytes": len(svg.encode("utf-8")), "scenes": len(TIMELINE["scenes"]), "codeaudio_tracks": len(TRACKS)}, ensure_ascii=False))
+        if typ == "bars":
+            s += txt(110, 232, L.get("title", ""), 40, INK, 900)
+            items = L.get("items", [])
+            vmax = max([float(it.get("value", 0)) for it in items] + [1e-9])
+            rows = ""
+            for k, it in enumerate(items):
+                y = 300 + k * 130
+                val = float(it.get("value", 0))
+                bw = 1120 * val / vmax
+                col = ACCENTS[k % len(ACCENTS)]
+                rows += txt(110, y + 28, it.get("label", ""), 30, INK, 900)
+                rows += rect(360, y, 1120, 56, 16, "#e9e2d4", "none", 0)
+                rows += rect(360, y, max(12, bw), 56, 16, col, col, 0)
+                rows += txt(1520, y + 28, f"{val:.2f}", 28, col, 900, cls="mono")
+            s += g(beat=keys[0], content=rows)
+            note_bk = keys[min(1, len(keys) - 1)]
+            s += g(beat=note_bk, content=(
+                rect(110, 720, 1700, 96, 22, SOFT_GOLD, GOLD, 1.5) +
+                txt(150, 768, L.get("note", ""), 32, INK, 800)))
+            return s
+
+        if typ == "formula":
+            s += g(beat=keys[0], content=formula_card(150, 226, 1620, 240, L.get("formula", ""), 52, accent))
+            items = L.get("items", [])
+            b = ""
+            for k, it in enumerate(items[:3]):
+                y = 520 + k * 86
+                b += circle(150, y, 16, ACCENTS[k % len(ACCENTS)], ACCENTS[k % len(ACCENTS)], 0)
+                b += txt(182, y, it, 31, INK2, 800)
+            s += g(beat=keys[min(1, len(keys) - 1)], content=b)
+            return s
+
+        if typ == "compare":
+            l, r = L.get("left", {}), L.get("right", {})
+            left_inner = card(110, 240, 810, 390, WHITE, BLUE)
+            left_inner += txt(150, 310, l.get("title", ""), 40, BLUE, 900)
+            for j, ln in enumerate(_wrap(l.get("text", ""), 22)[:3]):
+                left_inner += txt(150, 390 + j * 46, ln, 30, INK2, 700)
+            right_inner = card(1000, 240, 810, 390, WHITE, RED)
+            right_inner += txt(1040, 310, r.get("title", ""), 40, RED, 900)
+            for j, ln in enumerate(_wrap(r.get("text", ""), 22)[:3]):
+                right_inner += txt(1040, 390 + j * 46, ln, 30, INK2, 700)
+            s += g(beat=keys[0], content=left_inner)
+            rb = keys[min(1, len(keys) - 1)]
+            s += g(beat=rb, content=right_inner)
+            s += g(beat=rb, content=(
+                rect(110, 690, 1700, 104, 24, SOFT_BLUE, BLUE, 1.6) +
+                txt(960, 742, L.get("conclusion", ""), 34, INK, 900, "middle")))
+            return s
+
+        if typ == "closing":
+            s += g(beat=keys[0], content=(
+                txt(960, 330, L.get("headline", ""), 70, INK, 950, "middle", "serif") +
+                line(760, 400, 1160, 400, RED, 4)))
+            pts = L.get("points", [])
+            n = max(1, len(pts))
+            gap = 36
+            cw = int((1500 - gap * (n - 1)) / n)
+            flow = ""
+            for k, p in enumerate(pts):
+                x = 210 + k * (cw + gap)
+                flow += rect(x, 480, cw, 170, 26, WHITE, INK, 1.8, ' filter="url(#paperShadow)"')
+                flow += txt(x + cw / 2, 566, p, 36, ACCENTS[k % len(ACCENTS)], 950, "middle")
+                if k < n - 1:
+                    flow += txt(x + cw + gap / 2, 566, "→", 40, MUTED, 800, "middle")
+            flow += rect(660, 720, 600, 84, 22, RED, RED, 0)
+            flow += txt(960, 762, "核心命题 · 成立条件", 30, "#fffaf0", 900, "middle")
+            s += g(beat=keys[min(1, len(keys) - 1)], content=flow)
+            return s
+
+        # unknown layout -> cards fallback
+        return s + g(beat=keys[0], content=txt(110, 300, "未知 layout.type：请使用 hero/cards/split/list/bars/formula/compare/closing", 30, RED, 800))
+
+    parts = []
+    parts.append(f'<rect width="{W}" height="{H}" fill="{PAPER}"/>')
+    parts.append(f'<rect width="{W}" height="{H}" fill="url(#warmLight)"/>')
+    parts.append(f'<rect x="0" y="112" width="{W}" height="{H - 112}" fill="url(#grid)" opacity="0.9"/>')
+    parts.append(rect(64, 46, 20, 20, 4, RED, RED, 0))
+    parts.append(txt(100, 57, ACT.get("title", ""), 25, INK, 900))
+    parts.append(txt(470, 57, ACT.get("subtitle", ""), 19, MUTED, 800, extra=' letter-spacing="1.2"'))
+    parts.append(txt(W - 64, 57, "SVG EXPLAINER", 14, MUTED, 700, "end", "mono"))
+    parts.append(line(64, 92, W - 64, 92, INK, 1.5, extra=' opacity="0.35"'))
+
+    for i, sc in enumerate(TIMELINE["scenes"]):
+        vcfg = VSCENES.get(sc["id"], {})
+        parts.append(g(id=f"scene-{i}", cls="scene", content=render_scene(i, sc, vcfg)))
+
+    # Bottom caption / progress chrome
+    parts.append(rect(80, 886, 1760, 152, 26, WHITE, INK, 1.4, ' opacity="0.94" filter="url(#paperShadow)" id="captionBarBg"'))
+    parts.append(txt(122, 922, "", 18, MUTED, 800, cls="mono", extra=' id="capKicker"'))
+    parts.append(txt(960, 970, "", 39, INK, 900, "middle", extra=' id="captionText"'))
+    parts.append(rect(122, 1022, 1676, 8, 4, "#e9e2d4", "none", 0, ' id="progressTrack"'))
+    parts.append(rect(122, 1022, 0, 8, 4, RED, "none", 0, ' id="progressBar"'))
+    parts.append(txt(1800, 922, "", 18, RED, 900, "end", cls="mono", extra=' id="actNum"'))
+    parts.append(txt(1800, 946, "", 16, MUTED, 700, "end", extra=' id="actLabel"'))
+
+    defs = f'''<defs>
+<linearGradient id="paperGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f8f3e8"/><stop offset="1" stop-color="#ebe2d0"/></linearGradient>
+<radialGradient id="warmLight" cx="0.82" cy="0.12" r="0.65"><stop offset="0" stop-color="#fff7df" stop-opacity="0.85"/><stop offset="1" stop-color="#fff7df" stop-opacity="0"/></radialGradient>
+<linearGradient id="blueSoft" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d7e4f8"/><stop offset="1" stop-color="#bcd1f1"/></linearGradient>
+<linearGradient id="coralSoft" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e96a50"/><stop offset="1" stop-color="#cc432c"/></linearGradient>
+<pattern id="grid" width="80" height="80" patternUnits="userSpaceOnUse"><path d="M80 0H0V80" fill="none" stroke="#1d2635" stroke-opacity="0.055" stroke-width="1"/></pattern>
+<filter id="paperShadow" x="-20%" y="-25%" width="140%" height="160%"><feDropShadow dx="0" dy="9" stdDeviation="10" flood-color="#2b2116" flood-opacity="0.11"/></filter>
+</defs>'''
+
+    css = '''
+.scene { opacity: 0; }
+.scene.active { opacity: 1; }
+.scene [data-beat] { opacity: 0; }
+text { font-family: "Noto Sans CJK SC", "Noto Sans SC", sans-serif; }
+.serif { font-family: "Noto Serif CJK SC", "Noto Serif CJK JP", serif; }
+.mono { font-family: "DejaVu Sans Mono", "Noto Sans CJK SC", monospace; }
+'''
+    html_out = f'''<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMid meet">
+<style><![CDATA[{css}]]></style>
+{defs}
+{''.join(t['xml'] for t in TRACKS)}
+<g id="art">{''.join(parts)}</g>
+<script><![CDATA[{LIB_JS}]]></script>
+<script><![CDATA[
+const TIMELINE = {json.dumps(TIMELINE, ensure_ascii=False)};
+{ANIM}
+]]></script>
+</svg>
+'''
+    OUT.write_text(html_out, encoding="utf-8")
+    print(json.dumps({
+        "svg": str(OUT), "bytes": len(html_out.encode("utf-8")),
+        "scenes": len(TIMELINE["scenes"]), "codeaudio_tracks": len(TRACKS),
+        "codeaudio_bytes": sum(t["xml_bytes"] for t in TRACKS),
+    }, ensure_ascii=False))
 
 
 def build_voice():
@@ -995,9 +674,11 @@ def build_voice():
     }, ensure_ascii=False))
 
 
+
+
 def build(with_voice_test: bool = False):
     build_main()
-    names = ["coverage_law.svg"]
+    names = [f"{_slug()}.svg"]
     if with_voice_test:
         build_voice()
         names.append("voice_test.svg")

@@ -1,6 +1,8 @@
 # explainer-video-pipeline
 
-纯代码讲解视频制作流水线：`script.json` 写清旁白、字幕与节拍 → edge-tts 女声合成旁白与词边界 → 暖纸面 SVG 动画按节拍分段揭示 → 混音按 CodeAudio 格式（`<cosine>` + `<band>`）编码进 SVG → SVG 内嵌解码器还原 PCM → 逐帧渲染并合成 MP4，同时导出字幕与 PNG 封面。
+纯代码讲解视频制作流水线：`script.json` 写清旁白、字幕、节拍与场景版式 → edge-tts 女声合成旁白与词边界 → 暖纸面 SVG 动画按节拍分段揭示 → 混音按 CodeAudio 格式（`<cosine>` + `<band>`）编码进 SVG → SVG 内嵌解码器还原 PCM → 逐帧渲染并合成 MP4，同时导出字幕与 PNG 封面。
+
+仓库自带的 `script.json` 只是一份**纯模板占位脚本**（9 个场景，全部是“占位”文案），不含任何具体视频内容；所有画面都由通用版式渲染器按 `layout.type` 生成，换主题只需替换 `script.json`，不必改工具代码。
 
 ## 快速开始
 
@@ -48,37 +50,35 @@ python3 tools/pipeline.py verify --level full     # 再加语音测试页播放/
 
 ## 场景模板（script.json 结构）
 
-每个场景对应 `video.scenes` 里的一项，按主题选用、增删或重排：
+每个场景是 `video.scenes` 里的一项，`layout.type` 从 8 种通用版式中选一种，`layout` 里的文字全部是占位符：
 
-| 模板位 | id / label 示例 | 作用 | 画面模板 |
+| `layout.type` | 模板位 | 作用 | 画面模板 |
 | --- | --- | --- | --- |
-| 开场 | `title` / 开场 / 主题 | 用问题或结论定调，给出核心命题 | 大标题 + 核心公式框 + 示意主图 + 徽章 |
-| 前置知识 | `prereq` / 00 / 前置知识 | 补齐 2–3 块必要概念 | 2–3 张概念卡（要点列表） |
-| 定义 | `define` / 01 / 定义与对象 | 给出主角对象与公式 | 左公式卡 + 右结构/维度拆解 |
-| 性质 | `property` / 02 / 关键性质 | 3–4 条并列结论 | 左侧推导框 + 右侧编号卡片列表 |
-| 可视化 | `visual` / 03 / 直觉与图示 | 把抽象关系画成直觉图 | 条形账本 / 柱状谱 / 对比条 |
-| 量化 | `bound` / 04 / 界与估计 | 公式化指标与上下界 | 公式卡 + 分条条件 + 结论条 |
-| 对比/统一 | `compare` / 05 / 两个视角 | 建立概念之间的等价或联系 | 左右双栏对照 + 底部结论条 |
-| 反例/条件 | `case` / 06 / 条件与反例 | 给出失效边界或收紧条件 | 左侧示意 + 右侧条件结论 |
-| 推论 | `corollary` / 07 / 推论 | 收束出可操作结论 | 左侧大字结论 + 右侧要点 |
-| 收束 | `closing` / 收束 / 要点 | 一句话总结 + 要点回扣 | 标题句 + 要点流程卡 + 徽章 |
+| `hero` | 开场 | 用问题或结论定调 | 左：kicker + 大标题 + 公式卡 + 说明；右：抽象同心椭圆主视觉 |
+| `cards` | 前置知识 | 补齐 2–3 块必要概念 | 2–3 张并列卡片，各自按 beat 揭示 |
+| `split` | 定义 / 条件与反例 | 左侧公式卡，右侧 1–2 条要点 | 左公式卡 + 右编号要点 |
+| `list` | 关键性质 | 3 条并列结论 | 3 行编号卡片列表 |
+| `bars` | 可视化 | 用条形对比展示分量与总量 | 横向条形账本 + 结论条 |
+| `formula` | 量化与界 | 公式 + 2–3 条条件 | 居中大公式卡 + 编号条件 |
+| `compare` | 对比与统一 | 两个视角的对照与结论 | 左右双栏 + 底部结论条 |
+| `closing` | 收束 | 一句话总结 + 要点回扣 | 大字标题 + 要点流程卡 + 徽章 |
 
-场景字段：`id, label, voice, captions[2], caption_mark, duration_pad, beats{键: 旁白子串}, sfx[{kind, at, gain}]`；`beats` 的值与 `caption_mark` 必须是 `voice` 的子串，`sfx.at` 可为秒偏移或 beats 键名。
+场景通用字段：`id, label, voice, captions[2], caption_mark, duration_pad, beats{键: 旁白子串}, sfx[{kind, at, gain}], layout{type, kicker, ...}`。`beats` 的值与 `caption_mark` 必须是 `voice` 的子串；`layout` 中每个 `data-beat` 元素在 `src/anim.js` 里按同名 beat 自动揭示，无需写任何场景专属动画代码。各版式字段：`hero`（kicker/title/formula/note）、`cards`（kicker/items[{title,text}]）、`split`（kicker/formula/formula_note/items[]）、`list`（kicker/items[{title,text}]）、`bars`（kicker/title/items[{label,value}]/note）、`formula`（kicker/formula/items[]）、`compare`（kicker/left/right/conclusion）、`closing`（kicker/headline/points[]）。
 
 ## 目录
 
 ```text
 explainer-video-pipeline/
-├── script.json            # 唯一输入：场景旁白/字幕/节拍/音效、配音参数、标题简介
+├── script.json            # 唯一输入（模板占位）：场景旁白/字幕/节拍/音效/layout、配音参数、标题简介
 ├── tools/
 │   ├── pipeline.py        # 唯一入口：阶段调度、并行渲染、校验、环境自检
 │   ├── audio.py           # 阶段 audio：TTS + 响度 + 配乐音效 + 时间线 + SRT
 │   ├── codeaudio.py       # 阶段 tracks：CodeAudio 编码器与轨道库
-│   ├── visuals.py         # 阶段 svg：主 SVG 美术与语音测试页
+│   ├── visuals.py         # 阶段 svg：按 layout.type 通用渲染主 SVG + 语音测试页
 │   ├── checks.py          # 阶段 verify：静态/DOM/分段揭示校验 + 音频解码
 │   └── covers.py          # 阶段 covers：16:9 / 4:3 PNG 封面
 ├── src/
-│   ├── anim.js            # 手写：场景动画与字幕时间轴
+│   ├── anim.js            # 手写：通用 data-beat 揭示、字幕与进度时间轴
 │   ├── codeaudio.js       # 手写：CodeAudio 浏览器解码器
 │   └── 主 SVG / 封面 SVG（生成物，不入库）
 ├── skills/explainer-video-pipeline/  # 项目 Skill：任意新主题的通用制作指南
@@ -90,8 +90,8 @@ explainer-video-pipeline/
 
 ## 校验内容
 
-- **static**：SVG 轨道数 = 场景数、无外链音频、时间线与 `script.json` 字幕一致、`anim.js` 引用的元素 ID 齐全、SVG 文本不含参考项目名。
-- **default**：在 static 基础上跑 Chromium 主 SVG DOM 断言（逐场景 active、字幕切换、标签、按 `beats` 的延迟揭示），解码音轨并断言时长一致、相对原始混音 SNR ≥ 42 dB。
+- **static**：SVG 轨道数 = 场景数、无外链音频、时间线与 `script.json` 场景/字幕一致、`anim.js` 引用的元素 ID 齐全、SVG 轨道均为内嵌、简介剥离规则自检。
+- **default**：在 static 基础上跑 Chromium 主 SVG DOM 断言（逐场景 active、字幕切换、标签、每个场景 `data-beat` 元素按 beat 延迟揭示），解码音轨并断言时长一致、相对原始混音 SNR ≥ 42 dB。
 - **full**：再加语音测试页的解码/播放/暂停/重播断言（需先 `svg --with-voice-test`）。
 - **mp4 / covers**：产出后用 ffprobe / Pillow 断言规格，不合规直接失败。
 
@@ -103,5 +103,5 @@ explainer-video-pipeline/
 
 ## 说明与限制
 
-- 渲染依赖 Chromium（`/usr/local/bin/chromium`）与 Noto CJK 字体；`tools/visuals.py` 与 `src/anim.js` 按 `script.json` 的场景版式编写，换新主题时改写这两个文件、`tools/covers.py` 与校验中的场景断言即可（详见 `skills/explainer-video-pipeline/SKILL.md`）。
+- 渲染依赖 Chromium（`/usr/local/bin/chromium`）与 Noto CJK 字体；主 SVG 文件名取 `activity.slug`（默认 `template`）。换主题只需替换 `script.json` 的 `activity` 与 `scenes`（含 `layout`），可选扩展 `tools/visuals.py` 新增版式渲染器（详见 `skills/explainer-video-pipeline/SKILL.md`）。
 - 仓库只保存源码与脚本；`build/`、`src/*.svg`、`output/` 下的生成物均已列入 `.gitignore`，不入库。

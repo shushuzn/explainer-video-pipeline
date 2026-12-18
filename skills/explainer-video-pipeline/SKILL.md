@@ -1,14 +1,14 @@
 ---
 name: explainer-video-pipeline
 display_name: "讲解视频流水线"
-description: 用纯代码 SVG + CodeAudio 流水线制作任意主题的中文知识讲解/投稿视频（文字稿 → 女声旁白 → 暖纸面 SVG 动画 → 内嵌音频 → MP4 → PNG 封面）。当用户要求“做一个主题讲解视频/投稿视频”“基于讲解视频流水线新开一支视频”“改 script.json / visuals.py / anim.js / covers.py”“重配旁白、改画风、改标题简介、重跑或校验流水线”时使用；适用于任何学科主题，不限定具体视频。
+description: 用纯代码 SVG + CodeAudio 流水线制作任意主题的中文知识讲解/投稿视频（文字稿模板 → 女声旁白 → 暖纸面 SVG 动画 → 内嵌音频 → MP4 → PNG 封面）。当用户要求“做一个主题讲解视频/投稿视频”“基于讲解视频流水线新开一支视频”“改 script.json / layout / 配音 / 标题简介 / 重跑或校验流水线”时使用；适用于任何学科主题，仓库只保存通用模板，不含具体视频内容。
 ---
 
 # 讲解视频流水线
 
 这套工程把“任意主题的文字要点”变成完整投稿视频，不调用视频生成模型：`script.json` 驱动全流程，纯代码生成暖纸面 SVG 动画帧，音频按 CodeAudio（`<cosine>` + `<band>`）编码进 SVG 并在浏览器内解码，最终合成 MP4 并导出 PNG 封面。
 
-基座与当前主题工程就在仓库 `shushuzn/explainer-video-pipeline` 的根目录（工作区父目录的 `explainer-video-pipeline/`）：**所有主题都在这个仓库的根目录上迭代，不新建 GitHub 仓库，也不嵌套 `videos/` 等多套工程**；换主题时在根目录改写 `script.json`、`tools/visuals.py`、`src/anim.js`、`tools/covers.py` 等并提交新 commit，旧主题保留在 git 历史中。
+工程位于仓库 `shushuzn/explainer-video-pipeline` 的根目录（工作区父目录的 `explainer-video-pipeline/`）：**所有主题都在这个仓库的根目录上迭代，不新建 GitHub 仓库，也不嵌套 `videos/` 等多套工程**；换主题时只替换根目录的 `script.json`（activity + scenes + layout），工具代码保持通用，不必为单个视频写定制美术或断言。
 
 ## 一、把主题变成脚本
 
@@ -24,7 +24,7 @@ description: 用纯代码 SVG + CodeAudio 流水线制作任意主题的中文�
 2. 写 `script.json`：
    ```jsonc
    {
-     "activity": { "title": "...", "subtitle": "...", "intro": "完整简介草稿（可保留结尾统计句，meta 会自动清洗）", "tags": ["..."], "format": "纯代码 SVG 动画" },
+     "activity": { "slug": "template", "title": "...", "subtitle": "...", "intro": "完整简介草稿（可保留结尾统计句，meta 会自动清洗）", "tags": ["..."], "format": "纯代码 SVG 动画", "cover_kicker": "可选封面眉题", "cover_formula": "可选封面公式占位" },
      "video": {
        "fps": 24, "width": 1920, "height": 1080,
        "voice": "zh-CN-XiaoxiaoNeural", "voice_rate": "-4%", "voice_pitch": "+0Hz", "voice_volume": "+0%",
@@ -33,7 +33,9 @@ description: 用纯代码 SVG + CodeAudio 流水线制作任意主题的中文�
        "scenes": [ { "id": "title", "label": "开场 / 主题", "voice": "旁白全稿（口语化，60–140 字/场景）",
                      "captions": ["上半句", "下半句"], "caption_mark": "旁白子串",
                      "duration_pad": 1.15, "beats": { "k1": "旁白子串1", "k2": "旁白子串2" },
-                     "sfx": [ {"kind": "whoosh", "at": "-0.08", "gain": 0.7}, {"kind": "pop", "at": "k2", "gain": 0.55} ] } ]
+                     "sfx": [ {"kind": "whoosh", "at": "-0.08", "gain": 0.7} ],
+                     "layout": { "type": "cards", "kicker": "00 · 前置知识",
+                                 "items": [ {"title": "概念 A", "text": "一句话占位"}, {"title": "概念 B", "text": "一句话占位"} ] } } ]
      },
      "pronunciations": { "符号": "读法" }
    }
@@ -41,25 +43,24 @@ description: 用纯代码 SVG + CodeAudio 流水线制作任意主题的中文�
    - **`scenes` 必须在 `video.scenes` 下**；每个场景 `captions` 两段，第二段用于后半句，`caption_switch` 由词边界自动算。
    - **`beats` 的值、`caption_mark` 必须是 `voice` 的子串**（发音替换后），否则时间线拿不到节拍；`sfx.at` 可用秒偏移或 beats 键名。
    - 旁白公式/符号写成便于 TTS 朗读的中文（如“X 的转置”“V 减一”），英文术语可保留；`pronunciations` 做兜底替换。
+   - `layout.type` 取 8 种通用版式之一：`hero`（kicker/title/formula/note）、`cards`（kicker/items[{title,text}]）、`split`（kicker/formula/formula_note/items[]）、`list`（kicker/items[{title,text}]）、`bars`（kicker/title/items[{label,value}]/note）、`formula`（kicker/formula/items[]）、`compare`（kicker/left/right/conclusion）、`closing`（kicker/headline/points[]）。
 
-## 二、做美术与动画
+## 二、通用美术与动画
 
-1. `tools/visuals.py` 的 `build_main()`：按场景逐个写 `g("scene-<id>", …)` 组，元素 id 必须覆盖 `anim.js` 里所有 `byId('…')`。通用视觉语汇：
-   - 画布 1920×1080，纸色 `#f4efe3`，墨色 `#1d2635`，主色红 `#d34a32` / 蓝 `#2f5fb3` / 金 `#b98525` / 绿 `#2f8573` / 紫 `#6f5db3`；
-   - 元素：白底圆角卡片（`filter="url(#paperShadow)"` + 顶部色条）、公式框（左侧色条 + 居中 `serif` 大公式）、圆角胶囊标签、编号圆点列表、横向堆叠条（总量守恒型图）、竖柱图（谱/分布）、矩阵方格、印章式结论（旋转 `-4°`）、流程小卡 + 箭头；
-   - 布局：左右分栏常见 96px 边距，卡片标题 34px、正文 22–26px、正文小字 18–20px；公式字号按框宽估算（CJK 与符号宽度约等于字号），文案过长先缩字号或拆行，**不要压线/出框**；
-   - 底部字幕条与顶栏由固定 chrome 提供，场景内容不要伸进 y<100 或 y>880。
-2. `build_voice()` 语音时间线函数各工程通用，直接沿用；改的只是 `OUT`、`names` 里的主 SVG 文件名。
-3. `src/anim.js`：只写 `sceneTitle(idx, sc, local)` 的 `if (idx === N)` 分支付；用 `bt('key', fallback)` 取节拍延迟，`reveal(byId(id), local, t0, dur)` 分段揭示，`show()` 常显。开头元素在 `local=0` 前常显，后续随旁白关键词分批出现；底栏字幕/标签/进度条由通用 `setTime()` 处理，不要改 id。
-4. `tools/covers.py`：为一句话标题、副标题、核心公式、一个主视觉示意和 1–2 个徽章排版；输出 `cover_16x9.png`（1920×1080）与 `cover_4x3.png`（1600×1200），`cover.png` 复制 16:9。**只出 PNG，不出 JPG**；两个比例分别调坐标，避免元素重叠。
+1. `tools/visuals.py` 的 `build_main()` 是**通用版式渲染器**：按场景的 `layout.type` 生成画面，所有带 `data-beat="键"` 的元素由 `src/anim.js` 在对应 beat 自动揭示；不需要为某个视频手写 `if (idx === N)` 分支或专属元素 id。
+   - 画布 1920×1080，纸色 `#f4efe3`，墨色 `#1d2635`，主色红 `#d34a32` / 蓝 `#2f5fb3` / 金 `#b98525` / 绿 `#2f8573`；
+   - 视觉语汇：白底圆角卡片（`paperShadow` + 色条）、公式框（左侧色条 + `serif`）、编号要点、横向条形图、左右双栏对比、流程小卡；底部字幕条、顶栏、进度条由固定 chrome 提供，场景内容限定在 y 120–860；
+   - 需要新画面时，在 `render_scene()` 中新增一种 `layout.type` 渲染器（用 `g(beat=键)` 包裹需要揭示的元素），不要往工具里写死某个主题的文案或公式。
+2. `build_voice()` 语音时间线函数通用，直接沿用；主 SVG 文件名取 `activity.slug`（默认 `src/template.svg`）。
+3. `src/anim.js`：只做 `.scene` 切换、`[data-beat]` 揭示、字幕/标签/进度条与 `caption_switch` 切换；不要写死场景数量或具体 beat 名称。
+4. `tools/covers.py`：从 `activity.title` 拆两行主标题，配 `subtitle`、`cover_kicker`/`cover_formula`（可选）与抽象同心椭圆主视觉，输出 `cover_16x9.png`（1920×1080）与 `cover_4x3.png`（1600×1200），`cover.png` 复制 16:9。**只出 PNG，不出 JPG**；两个比例分别调坐标，避免元素重叠。
 
-## 三、工程脚手架改动清单
+## 三、换主题时的改动清单
 
-在当前主题工程根目录下逐项改（如需保留当前版用于回看，用 git 分支/提交历史，不要复制出第二套工程目录）：
-- `tools/pipeline.py`、`tools/checks.py`、`tools/visuals.py`、`tools/covers.py` 里的主 SVG 文件名（如 `src/<topic>.svg`）；
-- `tools/checks.py`：`staged` 揭示断言改成 3–4 个“先隐藏后出现”的 `(元素id, 场景id, beat键)`；`qwen_hits` 允许 `[]` 或 `["README.md"]`；
-- `README.md`：换成新主题的目录、章节表、场景数；
-- 其余工具（`tools/audio.py`、`tools/codeaudio.py`、`src/codeaudio.js`）一般保持不动；根 `.gitignore` 已排除 `build/`、`output/*`、`src/*.svg`；
+只改 `script.json`（`activity.slug/title/subtitle/intro/tags` 与 `video.scenes` 的旁白、字幕、beats、layout）即可产出新主题：
+- 主 SVG 文件名自动取 `activity.slug`，`tools/pipeline.py`、`tools/checks.py`、`tools/visuals.py` 均已动态读取；
+- `tools/checks.py` 的分段揭示断言是通用的（每个场景取最晚 `data-beat` 元素，校验开场隐藏、到 beat 后显示），无需逐视频改写；
+- 不要为单个视频把主题内容写进 README / Skill / 工具代码；仓库中的 `script.json` 保持模板占位；
 - 推送时只 commit/push 到原仓库 `explainer-video-pipeline`，不要另建仓库，也不要在仓库里再嵌套一套工程副本。
 
 ## 四、流水线与交付
@@ -92,5 +93,5 @@ python3 tools/pipeline.py meta           # 终端直接打印标题与简介（�
 - 文件必须在 `tools/` 与 `src/codeaudio.js` 正确位置，否则 import/脚本加载失败。
 - `src/codeaudio.js` 的 `synthesize()` 峰值处理必须用**逐采样软膝限幅**（仅超出 `peakLimit` 的采样处），不能对整条轨道等比例缩放：整轨缩放会让重建电平偏低、单场景 SNR 掉到 20 dB 上下；正确实现全片 SNR ≈ 46 dB。
 - 改 `script.json` 后 `status` 可能显示 `timeline.json STALE`（mtime 变化）：若旁白未变、只是标题/简介改了，不必重跑 `audio`；确需按新鲜度对齐时再重跑 `audio` 或调整 mtime，不要留假 STALE。
-- `preview` 的关键帧是 `build/preview/scene_*_c.jpg`（每场景末帧，全部揭示后），拼成 2 张 3×2 拼图即可快速查完所有场景版式；发现压字/重叠及时回改 `visuals.py` 与 `anim.js` 的时机。
+- `preview` 的关键帧是 `build/preview/scene_*_c.jpg`（每场景末帧，全部揭示后），可拼图抽查版式；发现压字/重叠及时回改 `visuals.py` 的渲染器。
 - 字幕条字号由 `anim.js` 按文本长度自动降档，长公式放画面卡片，不要塞进 `captions`。

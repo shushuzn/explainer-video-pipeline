@@ -12,7 +12,13 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
-SVG = ROOT / "src" / "coverage_law.svg"
+
+
+def _script():
+    return json.loads((ROOT / "script.json").read_text(encoding="utf-8"))
+
+
+SVG = ROOT / "src" / f"{_script().get('activity', {}).get('slug') or 'template'}.svg"
 VOICE_SVG = ROOT / "src" / "voice_test.svg"
 ANIM = ROOT / "src" / "anim.js"
 TIMELINE = ROOT / "build" / "timeline.json"
@@ -36,6 +42,7 @@ def static_checks():
     for scene, cfg in zip(timeline["scenes"], script):
         if (scene["label"], scene["captions"]) != (cfg["label"], cfg["captions"]):
             mismatch.append(scene["id"])
+    assert len(timeline["scenes"]) == len(script), "timeline/script scene count differs"
 
     has_voice = VOICE_SVG.exists()
     voice_missing = []
@@ -76,8 +83,6 @@ def static_checks():
     expect = {"tracks": len(timeline["scenes"]), "samples": code_index["total_samples"], "external_src": False}
     for name, got in embedded.items():
         assert got == expect, (name, got)
-    if has_voice:
-        assert "../audio/mix.wav" not in VOICE_SVG.read_text(encoding="utf-8")
     assert "window.CodeAudio" in SVG.read_text(encoding="utf-8")
 
     from pipeline import clean_intro, intro_for_publish, is_meta_sentence
@@ -133,16 +138,41 @@ def browser_checks(timeline, full=False):
         n_scenes = len(timeline["scenes"])
         assert main_audio == {"tracks": n_scenes, "rate": code_index["rate"], "length": code_index["tracks"][0]["samples"]}, main_audio
 
-        staged = [("inv-1", "invariance", "inv"), ("op-grid", "operator", "center"), ("rk-min", "rank", "min"), ("sk-tight", "sink", "tight")]
-        by_id = {sc["id"]: sc for sc in timeline["scenes"]}
-        for sid, sid_scene, beat_key in staged:
-            sc_st = by_id[sid_scene]
-            page.evaluate("(x) => window.setTime(x)", sc_st["start"] + 0.1)
-            early = float(page.evaluate(f"document.getElementById('{sid}').style.opacity"))
-            late = float(sc_st["beats"].get(beat_key, sc_st["duration"] * 0.6)) + 0.4
-            page.evaluate("(x) => window.setTime(x)", sc_st["start"] + min(late, sc_st["duration"] - 0.2))
-            late_opacity = float(page.evaluate(f"document.getElementById('{sid}').style.opacity"))
-            assert early == 0 and late_opacity > 0.5, f"staged reveal failed for {sid}"
+        # Generic staged-reveal assertion: in every scene the latest data-beat element
+        # must be invisible at scene start and visible after its beat has passed.
+        for si, sc in enumerate(timeline["scenes"]):
+            page.evaluate("(x) => window.setTime(x)", sc["start"] + 0.05)
+            info = page.evaluate("""(i) => {
+                const root = document.getElementById('scene-' + i);
+                const els = Array.from(root.querySelectorAll('[data-beat]'));
+                if (!els.length) return null;
+                const beats = TIMELINE.scenes[i].beats || {};
+                let best = null, bestT = -1;
+                els.forEach((el) => {
+                    const k = el.getAttribute('data-beat');
+                    const t = beats[k] === undefined ? 0 : beats[k];
+                    if (t > bestT) { bestT = t; best = el; }
+                });
+                return {beat: bestT, early: parseFloat(best.style.opacity || '0')};
+            }""", si)
+            if info is None:
+                continue
+            assert info["early"] < 0.05, f"staged reveal not hidden at scene start: {sc['id']} {info}"
+            late = min(sc["start"] + info["beat"] + 0.8, sc["start"] + sc["duration"] - 0.15)
+            page.evaluate("(x) => window.setTime(x)", late)
+            late_opacity = page.evaluate("""(i) => {
+                const root = document.getElementById('scene-' + i);
+                const els = Array.from(root.querySelectorAll('[data-beat]'));
+                const beats = TIMELINE.scenes[i].beats || {};
+                let best = null, bestT = -1;
+                els.forEach((el) => {
+                    const k = el.getAttribute('data-beat');
+                    const t = beats[k] === undefined ? 0 : beats[k];
+                    if (t > bestT) { bestT = t; best = el; }
+                });
+                return parseFloat(best.style.opacity || '0');
+            }""", si)
+            assert late_opacity > 0.5, f"staged reveal not shown after beat: {sc['id']} {late_opacity}"
 
         if not full:
             browser.close()

@@ -4,7 +4,7 @@
     输入   script.json
     阶段   audio -> tracks -> svg -> verify -> render -> mp4 -> covers -> meta
     中间   build/   (gitignored)
-    交付   src/coverage_law.svg, output/*
+    交付   src/<activity.slug>.svg, output/*
 
 常用:
     python3 tools/pipeline.py all                    # 全流程（已完成阶段自动跳过）
@@ -37,7 +37,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 BUILD = ROOT / "build"
 SRC = ROOT / "src"
 OUT = ROOT / "output"
-SVG = SRC / "coverage_law.svg"
+_slug = json.loads((ROOT / "script.json").read_text(encoding="utf-8")).get("activity", {}).get("slug") or "template"
+SVG = SRC / f"{_slug}.svg"
 TIMELINE = BUILD / "timeline.json"
 FRAMES = BUILD / "frames"
 PREVIEW = BUILD / "preview"
@@ -653,7 +654,7 @@ def stage_status():
             rows.append(("build/tracks", "ok" if fresh else "STALE", f"{len(ix['tracks'])} tracks, {ix['total_bytes'] / 1e6:.1f} MB"))
         if SVG.exists():
             fresh = SVG.stat().st_mtime >= TIMELINE.stat().st_mtime
-            rows.append(("src/coverage_law.svg", "ok" if fresh else "STALE", sz(SVG)))
+            rows.append((f"src/{_slug}.svg", "ok" if fresh else "STALE", sz(SVG)))
         wav = BUILD / "svg_audio.wav"
         if wav.exists():
             fresh = SVG.exists() and wav.stat().st_mtime >= SVG.stat().st_mtime
