@@ -16,3 +16,6 @@ Thumbs.db
 !/output/README.md
 /src/*.svg
 
+
+# local agent panel metadata (never commit)
+agents/doubao.yaml
