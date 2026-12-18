@@ -1,6 +1,6 @@
 # explainer-video-pipeline
 
-纯代码讲解视频制作流水线：`script.json` 写清旁白、字幕与节拍 → edge-tts 女声合成旁白与词边界 → 暖纸面 SVG 动画按节拍分段揭示 → 混音按 CodeAudio 格式（`<cosine>` + `<band>`）编码进 SVG → SVG 内嵌解码器还原 PCM → 逐帧渲染并合成 MP4，同时导出字幕与 PNG 封面。当前仓库内的主题为《覆盖率—干扰守恒律：此消彼长，总量守恒》（11 场景，约 3 分 26 秒）。
+纯代码讲解视频制作流水线：`script.json` 写清旁白、字幕与节拍 → edge-tts 女声合成旁白与词边界 → 暖纸面 SVG 动画按节拍分段揭示 → 混音按 CodeAudio 格式（`<cosine>` + `<band>`）编码进 SVG → SVG 内嵌解码器还原 PCM → 逐帧渲染并合成 MP4，同时导出字幕与 PNG 封面。仓库内随附一套可直接运行的 11 场景示例脚本。
 
 ## 快速开始
 
@@ -29,7 +29,7 @@ python3 tools/pipeline.py verify --level full     # 再加语音测试页播放/
 | 阶段 | 作用 | 产出 |
 | --- | --- | --- |
 | `audio` | 女声 TTS（`zh-CN-XiaoxiaoNeural`，并发+缓存）+ 词边界 + 原创配乐/音效 + BS.1770 响度归一 + 字幕 | `build/timeline.json`、`build/mix.wav`、`output/subtitles.srt` |
-| `tracks` | 把混音编码为 11 条 CodeAudio 轨道（24 kHz、hop 384、top-288、qmax 255） | `build/tracks/track_*.xml`、`index.json` |
+| `tracks` | 把混音按场景数编码为 CodeAudio 轨道（24 kHz、hop 384、top-288、qmax 255） | `build/tracks/track_*.xml`、`index.json` |
 | `svg` | 生成自包含动画 SVG（暖纸面风格：卡片、公式块、账本条形、底部字幕条） | `src/coverage_law.svg`、可选 `src/voice_test.svg` |
 | `verify` | 静态 / Chromium DOM / 分段揭示 / 解码 / SNR ≥ 42 dB | `build/svg_audio.wav` |
 | `render` | 无损 PNG 逐帧截图（断点续渲、`.stamp.json` 判定失效） | `build/frames/frame_%05d.png` |
@@ -46,7 +46,7 @@ python3 tools/pipeline.py verify --level full     # 再加语音测试页播放/
 - 配乐/音效：`numpy` 原创合成；每个场景的 `sfx` 写明类型（whoosh/pop/ding）、触发点（秒偏移或 `beats` 键）与增益。
 - CodeAudio：24 kHz、hop=384、全局 top-288、每频段至少 16 强系数、`qmax=255`；SVG 解码重建 SNR 门禁 ≥ 42 dB，当前实测 46.8 dB。
 
-## 当前主题内容（11 场景）
+## 内置示例（11 场景）
 
 | # | 场景 | 内容 |
 | --- | --- | --- |
@@ -88,7 +88,7 @@ explainer-video-pipeline/
 
 ## 校验内容
 
-- **static**：SVG 轨道数 = 场景数（11）、无外链音频、时间线与 `script.json` 字幕一致、`anim.js` 引用的元素 ID 齐全、SVG 文本不含参考项目名。
+- **static**：SVG 轨道数 = 场景数、无外链音频、时间线与 `script.json` 字幕一致、`anim.js` 引用的元素 ID 齐全、SVG 文本不含参考项目名。
 - **default**：在 static 基础上跑 Chromium 主 SVG DOM 断言（逐场景 active、字幕切换、标签、按 `beats` 的延迟揭示），解码音轨并断言时长一致、相对原始混音 SNR ≥ 42 dB。
 - **full**：再加语音测试页的解码/播放/暂停/重播断言（需先 `svg --with-voice-test`）。
 - **mp4 / covers**：产出后用 ffprobe / Pillow 断言规格，不合规直接失败。
@@ -101,5 +101,5 @@ explainer-video-pipeline/
 
 ## 说明与限制
 
-- 渲染依赖 Chromium（`/usr/local/bin/chromium`）与 Noto CJK 字体；`tools/visuals.py` 绑定了当前 11 场景视频的版式与内容，更换主题需改写 `script.json`、`src/anim.js`、`tools/visuals.py`、`tools/covers.py` 与校验中的场景断言。
+- 渲染依赖 Chromium（`/usr/local/bin/chromium`）与 Noto CJK 字体；`tools/visuals.py` 按内置示例的 11 个场景编写版式，换新主题时改写 `script.json`、`src/anim.js`、`tools/visuals.py`、`tools/covers.py` 及校验中的场景断言即可（详见 `skills/explainer-video-pipeline/SKILL.md`）。
 - 仓库只保存源码与脚本；`build/`、`src/*.svg`、`output/` 下的生成物均已列入 `.gitignore`，不入库。
