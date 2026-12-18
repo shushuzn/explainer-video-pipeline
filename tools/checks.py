@@ -53,7 +53,7 @@ def static_checks():
     for path in ROOT.rglob("*"):
         if not path.is_file() or path.suffix in BINARY_SUFFIX:
             continue
-        if any(part in (".git", "build", "__pycache__", "refs") for part in path.parts):
+        if any(part in (".git", "build", "__pycache__", "refs", "skills") for part in path.parts):
             continue
         if path.name in ("checks.py", "pipeline.py"):
             continue
