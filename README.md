@@ -44,7 +44,7 @@ python3 tools/pipeline.py verify --level full     # 再加语音测试页播放/
 - 旁白：`edge-tts` 女声逐场景并发合成，词级边界用于对齐 `caption_switch`、`beats` 与画面揭示；`pronunciations` 做发音纠正。
 - 响度：按 ITU-R BS.1770 立体声测积分响度，迭代增益落到 −16 LUFS ± 0.05，峰值用 tanh 软限幅至 −1 dBFS 以内。
 - 配乐/音效：`numpy` 原创合成；每个场景的 `sfx` 写明类型（whoosh/pop/ding）、触发点（秒偏移或 `beats` 键）与增益。
-- CodeAudio：24 kHz、hop=384、全局 top-288、每频段至少 16 强系数、`qmax=255`；SVG 解码重建 SNR 门禁 ≥ 42 dB，当前实测 46.8 dB。
+- CodeAudio：24 kHz、hop=384、全局 top-288、每频段至少 16 强系数、`qmax=255`；SVG 解码重建 SNR 门禁 ≥ 42 dB（示例实测 46.8 dB）。
 
 ## 内置示例（11 场景）
 
