@@ -4,7 +4,7 @@
     输入   script.json
     阶段   audio -> tracks -> svg -> verify -> render -> mp4 -> covers -> meta
     中间   build/   (gitignored)
-    交付   src/math_discrepancy.svg, output/*
+    交付   src/coverage_law.svg, output/*
 
 常用:
     python3 tools/pipeline.py all                    # 全流程（已完成阶段自动跳过）
@@ -25,6 +25,7 @@ import json
 import math
 import os
 import queue
+import re
 import subprocess
 import sys
 import threading
@@ -36,7 +37,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 BUILD = ROOT / "build"
 SRC = ROOT / "src"
 OUT = ROOT / "output"
-SVG = SRC / "math_discrepancy.svg"
+SVG = SRC / "coverage_law.svg"
 TIMELINE = BUILD / "timeline.json"
 FRAMES = BUILD / "frames"
 PREVIEW = BUILD / "preview"
@@ -416,38 +417,62 @@ def stage_covers(force=False):
     record("covers", status="ok", seconds=sec, files=info)
 
 
+# Trailing blueprint/meta sentences that must never ship inside a video's intro:
+# format taglines, scene counts, durations, frame rates, resolutions — the pipeline
+# knows these values itself, so a published intro should end on actual content.
+INTRO_META_PATTERNS = (
+    re.compile(r"纯代码\s*SVG\s*动画", re.I),
+    re.compile(r"(?:全程|全片)"),
+    re.compile(r"\d+\s*个?\s*(?:章节|场景)"),
+    re.compile(r"约?\s*\d+(?:\.\d+)?\s*(?:分钟|分半|秒)"),
+    re.compile(r"\d+(?:\.\d+)?\s*fps", re.I),
+    re.compile(r"\d+\s*[×xX]\s*\d+"),
+    re.compile(r"(?:分辨率|画幅|时长)\s*[：:=]"),
+)
+_SENTENCE_RE = re.compile(r"[^。！？!?]+[。！？!?]?")
+
+
+def is_meta_sentence(sentence):
+    """True if a sentence only carries pipeline/blueprint metadata (format, counts, timing)."""
+    return bool(sentence.strip()) and any(p.search(sentence) for p in INTRO_META_PATTERNS)
+
+
+def clean_intro(intro):
+    """Strip consecutive trailing metadata sentences; untouched content is kept verbatim."""
+    text = (intro or "").strip()
+    sentences = [m.group(0) for m in _SENTENCE_RE.finditer(text) if m.group(0).strip()]
+    while sentences and is_meta_sentence(sentences[-1]):
+        sentences.pop()
+    out = "".join(sentences).strip()
+    return out if out else text
+
+
+def intro_for_publish(act):
+    """The intro that meta prints: content only, pipeline metadata tail auto-removed."""
+    return clean_intro(act.get("intro") or "")
+
+
 def stage_meta(force=False):
-    """Generate output/title_intro.md from script.json (title, intro, tags, specs, cover sizes, scene list)."""
+    """Print the title & intro straight from script.json to the terminal (no document is written)."""
     t0 = time.time()
     script = json.loads((ROOT / "script.json").read_text(encoding="utf-8"))
     act = script.get("activity", {})
-    scenes = script["video"]["scenes"]
-    title = act.get("title", "讲解视频")
-    intro = act.get("intro") or (
-        f"这是一期把「{title}」讲清楚的纯代码 SVG 动画视频：共 {len(scenes)} 个章节，"
-        "从定义、短正合列、奇环上界到首次非零层与统一 CM 准则，逐层把抽象商模拆成图上的比较。"
-    )
-    tags = act.get("tags") or ["数学", "交换代数", "组合交换代数", "图论", "符号幂", "普通幂", "边理想", "SVG动画"]
-    lines = ["# 标题与简介", "", "## 封面尺寸（PNG）", "",
-             "- `output/cover_16x9.png`：1920 × 1080（16:9，主封面）",
-             "- `output/cover_4x3.png`：1600 × 1200（4:3，备用封面）", ""]
-    if TIMELINE.exists():
-        tl = timeline()
-        lines += ["## 视频规格", "",
-                  f"- 时长：{float(tl['total']):.1f} 秒（{len(tl['scenes'])} 个场景）",
-                  f"- 画幅：{tl['width']} × {tl['height']}，{tl['fps']} fps",
-                  f"- 形式：{act.get('format', '纯代码 SVG 动画')}", ""]
-    lines += ["## 推荐标题", "", f"**{title}**", ""]
-    if act.get("subtitle"):
-        lines += [f"*{act['subtitle']}*", ""]
-    lines += ["## 简介", "", intro, "", "## 章节", ""]
-    for i, sc in enumerate(scenes, 1):
-        lines.append(f"{i}. {sc['label']}")
-    lines += ["", "## 标签", "", "、".join(tags), ""]
-    (OUT / "title_intro.md").write_text("\n".join(lines), encoding="utf-8")
+    title = (act.get("title") or "").strip()
+    subtitle = (act.get("subtitle") or "").strip()
+    raw = (act.get("intro") or "").strip()
+    intro = intro_for_publish(act)
+    trimmed = intro != raw
+    assert title, "activity.title is empty in script.json"
+    assert intro, "activity.intro is empty in script.json"
+    print("\n【标题】\n" + title)
+    if subtitle:
+        print("\n" + subtitle)
+    print("\n【简介】\n" + intro + "\n", flush=True)
+    if trimmed:
+        print("（已自动移除简介末尾的流水线元信息句，只输出内容本身）\n", flush=True)
     sec = round(time.time() - t0, 1)
-    log("meta", "ok", seconds=sec, file="output/title_intro.md")
-    record("meta", status="ok", seconds=sec)
+    log("meta", "ok", seconds=sec, title=title, intro_chars=len(intro), meta_tail_removed=trimmed)
+    record("meta", status="ok", seconds=sec, title=title, intro_chars=len(intro), meta_tail_removed=trimmed)
 
 
 def stage_doctor():
@@ -628,7 +653,7 @@ def stage_status():
             rows.append(("build/tracks", "ok" if fresh else "STALE", f"{len(ix['tracks'])} tracks, {ix['total_bytes'] / 1e6:.1f} MB"))
         if SVG.exists():
             fresh = SVG.stat().st_mtime >= TIMELINE.stat().st_mtime
-            rows.append(("src/math_discrepancy.svg", "ok" if fresh else "STALE", sz(SVG)))
+            rows.append(("src/coverage_law.svg", "ok" if fresh else "STALE", sz(SVG)))
         wav = BUILD / "svg_audio.wav"
         if wav.exists():
             fresh = SVG.exists() and wav.stat().st_mtime >= SVG.stat().st_mtime
@@ -641,8 +666,13 @@ def stage_status():
         for name in ("cover_16x9.png", "cover_4x3.png"):
             pth = OUT / name
             rows.append((f"output/{name}", "ok" if pth.exists() else "MISSING", sz(pth) if pth.exists() else "-"))
-        ti = OUT / "title_intro.md"
-        rows.append(("output/title_intro.md", "ok" if ti.exists() else "MISSING", ""))
+        act = json.loads((ROOT / "script.json").read_text(encoding="utf-8")).get("activity", {})
+        raw = (act.get("intro") or "").strip()
+        eff = intro_for_publish(act)
+        ti_ok = bool((act.get("title") or "").strip() and eff)
+        note = "已自动剥离元信息尾句" if eff != raw else "无需清洗"
+        rows.append(("script.json 标题/简介", "ok" if ti_ok else "MISSING",
+                     f"标题 {len(act.get('title') or '')} 字 / 简介 {len(eff)} 字（{note}，meta 直接打印）"))
         vt = SRC / "voice_test.svg"
         rows.append(("src/voice_test.svg", "ok" if vt.exists() else "optional", sz(vt) if vt.exists() else "use svg --with-voice-test"))
     for name, state, detail in rows:

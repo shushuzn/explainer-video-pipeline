@@ -9,7 +9,8 @@
 | `cover_16x9.png` | 16:9 封面，1920×1080 PNG。 |
 | `cover_4x3.png` | 4:3 封面，1600×1200 PNG。 |
 | `subtitles.srt` | 外挂字幕文件。 |
-| `title_intro.md` | 投稿标题、简介与标签草稿。 |
+
+投稿用的标题与简介不落文档，由 `python3 tools/pipeline.py meta` 直接打印到终端（来源：`script.json` 的 `activity`）。
 
 中间产物（TTS 缓存、混音、轨道、渲染帧、从 SVG 解码出的音轨）都在 `build/` 下，不随仓库提交。
 

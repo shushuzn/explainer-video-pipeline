@@ -12,7 +12,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
-SVG = ROOT / "src" / "math_discrepancy.svg"
+SVG = ROOT / "src" / "coverage_law.svg"
 VOICE_SVG = ROOT / "src" / "voice_test.svg"
 ANIM = ROOT / "src" / "anim.js"
 TIMELINE = ROOT / "build" / "timeline.json"
@@ -80,10 +80,23 @@ def static_checks():
         assert "../audio/mix.wav" not in VOICE_SVG.read_text(encoding="utf-8")
     assert "window.CodeAudio" in SVG.read_text(encoding="utf-8")
 
+    from pipeline import clean_intro, intro_for_publish, is_meta_sentence
+    act = json.loads(SCRIPT.read_text(encoding="utf-8")).get("activity", {})
+    intro = (act.get("intro") or "").strip()
+    assert act.get("title", "").strip(), "activity.title is empty"
+    assert intro, "activity.intro is empty"
+    eff = intro_for_publish(act)
+    assert eff, "published intro is empty after metadata cleanup"
+    assert not is_meta_sentence(eff), "published intro still ends with pipeline metadata"
+    # generic cleaning contract (applies to every video's script.json)
+    assert clean_intro("内容一句。全程纯代码 SVG 动画，11 个章节，约 3 分半。") == "内容一句。"
+    assert clean_intro("内容一。内容二。14 个场景，约 4 分钟。") == "内容一。内容二。"
+    assert clean_intro("内容一句。") == "内容一句。"
+    assert clean_intro("含 3 个章节的正文结论。") == "含 3 个章节的正文结论。"
     assert not missing, f"missing SVG IDs: {missing}"
     assert not voice_missing, f"missing voice-test IDs: {voice_missing}"
     assert not mismatch, f"timeline/script mismatches: {mismatch}"
-    assert qwen_hits == ["README.md"], f"unexpected reference hits: {qwen_hits}"
+    assert qwen_hits in ([], ["README.md"]), f"unexpected reference hits: {qwen_hits}"
     return timeline
 
 
@@ -120,7 +133,7 @@ def browser_checks(timeline, full=False):
         n_scenes = len(timeline["scenes"])
         assert main_audio == {"tracks": n_scenes, "rate": code_index["rate"], "length": code_index["tracks"][0]["samples"]}, main_audio
 
-        staged = [("cm-orphan", "cm", "deleted"), ("l-poly", "local", "poly"), ("e-persist", "edge", "persist")]
+        staged = [("inv-1", "invariance", "inv"), ("op-grid", "operator", "center"), ("rk-min", "rank", "min"), ("sk-tight", "sink", "tight")]
         by_id = {sc["id"]: sc for sc in timeline["scenes"]}
         for sid, sid_scene, beat_key in staged:
             sc_st = by_id[sid_scene]

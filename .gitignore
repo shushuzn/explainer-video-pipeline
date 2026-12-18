@@ -16,8 +16,3 @@ Thumbs.db
 !/output/README.md
 /src/*.svg
 
-# Per-topic video projects under videos/<slug>/ (same generated-artifact rules)
-videos/*/build/
-videos/*/output/*
-!videos/*/output/README.md
-videos/*/src/*.svg

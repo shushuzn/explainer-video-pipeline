@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate 16:9 and 4:3 cover stills for the math explainer."""
+"""Generate 16:9 and 4:3 cover stills for the coverage-interference explainer."""
 import json
 import math
 from pathlib import Path
@@ -29,10 +29,10 @@ def esc(s):
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def txt(x, y, s, size=28, fill=INK, weight=800, anchor="start", cls="sans", opacity=None):
+def txt(x, y, s, size=28, fill=INK, weight=800, anchor="start", cls="sans", opacity=None, extra=""):
     op = f' opacity="{opacity}"' if opacity is not None else ""
     return (f'<text x="{x}" y="{y}" font-size="{size}" fill="{fill}" font-weight="{weight}" '
-            f'text-anchor="{anchor}" dominant-baseline="middle" class="{cls}"{op}>{esc(s)}</text>')
+            f'text-anchor="{anchor}" dominant-baseline="middle" class="{cls}"{op}{extra}>{esc(s)}</text>')
 
 
 def rect(x, y, w, h, rx=24, fill=WHITE, stroke=INK, sw=1.6, extra=""):
@@ -54,26 +54,26 @@ def line(x1, y1, x2, y2, stroke=INK, sw=2.4, dash=None, opacity=None):
             f'stroke-width="{sw}" stroke-linecap="round"{d}{op}/>')
 
 
-def c5(cx, cy, r):
-    pts = []
-    for i in range(5):
-        ang = -math.pi / 2 + i * 2 * math.pi / 5
-        pts.append((cx + r * math.cos(ang), cy + r * math.sin(ang)))
-    out = []
-    for i in range(5):
-        a, b = pts[i], pts[(i + 1) % 5]
-        out.append(line(a[0], a[1], b[0], b[1], RED, 4.6))
-    for i, (x, y) in enumerate(pts):
-        out.append(f'<circle cx="{x}" cy="{y}" r="27" fill="{WHITE}" stroke="{INK}" stroke-width="2.8"/>')
-        out.append(txt(x, y + 1, str(i + 1), 21, INK, 900, "middle"))
-    return "".join(out)
-
-
-def badge(x, y, w, h, title, sub):
+def badge(x, y, w, h, title, sub, ts=26, ss=17):
     s = rect(x, y, w, h, 16, WHITE, INK, 1.5, extra=' filter="url(#paperShadow)"')
-    s += txt(x + 24, y + 32, title, 26, RED, 950)
-    s += txt(x + 24, y + 62, sub, 17, INK2, 700)
+    s += txt(x + 24, y + h * 0.36, title, ts, RED, 950)
+    s += txt(x + 24, y + h * 0.70, sub, ss, INK2, 700)
     return s
+
+
+def matrix_block(cx, cy, cols, rows, cw, ch, gap):
+    """Decorative small matrix with one highlighted column."""
+    x0 = cx - (cols * cw + (cols - 1) * gap) / 2
+    y0 = cy - (rows * ch + (rows - 1) * gap) / 2
+    out = []
+    for r in range(rows):
+        for c in range(cols):
+            x = x0 + c * (cw + gap)
+            y = y0 + r * (ch + gap)
+            hi = c == cols // 2
+            out.append(rect(x, y, cw, ch, 7, SOFT_GOLD if hi else WHITE, RED if hi else INK, 2.0 if hi else 1.1,
+                            extra=' opacity="0.92"'))
+    return "".join(out)
 
 
 def defs():
@@ -100,69 +100,85 @@ def defs():
 <filter id="paperShadow" x="-20%" y="-25%" width="140%" height="160%">
   <feDropShadow dx="0" dy="9" stdDeviation="10" flood-color="#2b2116" flood-opacity="0.11"/>
 </filter>
+<filter id="softShadow" x="-30%" y="-30%" width="160%" height="160%">
+  <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#2b2116" flood-opacity="0.14"/>
+</filter>
 </defs>"""
 
 
 def masthead(w, h, label_right):
     s = rect(64, 46, 20, 20, 4, RED, RED, 0)
-    s += txt(100, 57, "符号 − 普通差模", 25, INK, 900)
-    s += txt(388, 57, "交换代数 × 图论 · 图边理想", 19, MUTED, 800)
-    s += txt(w - 64, 57, label_right, 14, MUTED, 700, "end", "mono")
+    s += txt(100, 57, "覆盖率 — 干扰守恒律", 25, INK, 900)
+    s += txt(438, 57, "AI 模型架构 × 概率论 · 注意力谱", 19, MUTED, 800, extra=' letter-spacing="1.5"')
+    s += txt(w - 64, 57, label_right, 14, MUTED, 700, "end", "mono", extra=' letter-spacing="1.2"')
     s += line(64, 92, w - 64, 92, INK, 1.5, opacity="0.35")
     return s
 
 
 def shell_layout(w, h, variant):
     if variant == "16x9":
-        outer = dict(cx=1360, cy=455, rx=370, ry=290)
-        inner = dict(cx=1360, cy=460, rx=230, ry=175)
-        dash = dict(cx=1360, cy=450, rx=330, ry=270)
-        outer_label = (1080, 226)
-        badge_pos = (1012, 690, 245, 74)
-        c5_pos = (1655, 625, 78)
-        left = dict(kicker=112, title1=112, title2=112, sub=114, formula=112, formula_y=602)
-        title1_size, title2_size = 112, 100
-        title2_x, title2_y = 112, 430
-        sub_x, sub_y = 114, 536
-        formula_w, formula_h = 810, 94
+        outer = dict(cx=1400, cy=452, rx=360, ry=282)
+        inner = dict(cx=1545, cy=540, rx=218, ry=164)
+        dash = dict(cx=1400, cy=440, rx=436, ry=318)
+        outer_label = (1010, 172)
+        cover_label = (1188, 318)
+        badge_pos = (1030, 690, 372, 88)
+        mini_pos = (1400, 806)
+        left_kicker_y, left_t1_y, left_t2_y, left_sub_y = 196, 304, 430, 530
+        title1_size, title2_size = 106, 116
+        title1_x, title2_x, sub_x = 112, 112, 114
+        sub_size = 30
+        formula = dict(x=112, y=600, w=900, h=98, fs=40)
+        mblock = (1000, 300, 5, 4, 40, 34, 9)  # decorative matrix at ellipse left-top? kept off left text
+        mblock = None
     else:
         outer = dict(cx=1190, cy=620, rx=300, ry=290)
-        inner = dict(cx=1190, cy=620, rx=190, ry=180)
-        dash = dict(cx=1190, cy=620, rx=265, ry=265)
-        outer_label = (950, 360)
-        badge_pos = (880, 850, 250, 74)
-        c5_pos = (1330, 950, 80)
-        left = dict(kicker=90, title1=90, title2=90, sub=90, formula=90, formula_y=660)
-        title1_size, title2_size = 92, 86
-        title2_x, title2_y = 90, 470
-        sub_x, sub_y = 90, 580
-        formula_w, formula_h = 760, 100
+        inner = dict(cx=1285, cy=690, rx=186, ry=162)
+        dash = dict(cx=1190, cy=606, rx=362, ry=326)
+        outer_label = (900, 286)
+        cover_label = (1014, 420)
+        badge_pos = (700, 838, 372, 88)
+        mini_pos = (1190, 1030)
+        left_kicker_y, left_t1_y, left_t2_y, left_sub_y = 220, 350, 474, 582
+        title1_size, title2_size = 92, 98
+        title1_x, title2_x, sub_x = 90, 90, 90
+        sub_size = 27
+        formula = dict(x=90, y=644, w=780, h=104, fs=32)
+        mblock = None
 
     s = rect(0, 0, w, h, 0, "url(#paperGrad)", "none", 0)
     s += f'<rect width="{w}" height="{h}" fill="url(#warmLight)"/>'
     s += f'<rect width="{w}" height="{h}" fill="url(#coolLight)"/>'
     s += f'<rect x="0" y="112" width="{w}" height="{h-112}" fill="url(#grid)" opacity="0.9"/>'
-    s += masthead(w, h, "A SHORT GRAPH-THEORETIC EXPLAINER")
+    s += masthead(w, h, "COVERAGE − INTERFERENCE CONSERVATION LAW")
 
-    s += txt(left["kicker"], 196 if variant == "16x9" else 220, "交换代数 × 图论 · 图边理想", 23, RED, 900)
-    s += txt(left["title1"], 304 if variant == "16x9" else 350, "符号幂，", title1_size, INK, 950, cls="serif")
-    s += txt(title2_x, title2_y, "比普通幂大多少？", title2_size, RED, 950, cls="serif")
-    s += txt(sub_x, sub_y, "符号-普通差模 Dₜ：把抽象商模，拆成图上的奇环", 31 if variant == "16x9" else 27, INK2, 700)
+    s += txt(title1_x if variant == "4x3" else 112, left_kicker_y, "AI 模型架构 × 概率论 · 注意力谱", 23, RED, 900,
+             extra=' letter-spacing="2.5"')
+    s += txt(title1_x, left_t1_y, "覆盖与干扰，", title1_size, INK, 950, cls="serif")
+    s += txt(title2_x, left_t2_y, "总量守恒", title2_size, RED, 950, cls="serif")
+    s += txt(sub_x, left_sub_y, "覆盖率—干扰守恒律：头维度与各向异性，是同一条约束的两面", sub_size, INK2, 700)
 
-    fx, fy = left["formula"], left["formula_y"]
-    s += rect(fx, fy, formula_w, formula_h, 18, WHITE, INK, 1.6, extra=' filter="url(#paperShadow)"')
-    s += rect(fx, fy, 10, formula_h, 5, RED, RED, 0)
-    s += txt(fx + 38, fy + formula_h / 2, "Dₜ = I(G)⁽ᵗ⁾ / I(G)ᵗ", 40 if variant == "16x9" else 34, INK, 900, cls="serif")
-    s += txt(fx + formula_w - 44, fy + formula_h / 2, "商模", 21, RED, 900, "middle")
+    fx, fy, fw, fh, ffs = formula["x"], formula["y"], formula["w"], formula["h"], formula["fs"]
+    s += rect(fx, fy, fw, fh, 18, WHITE, INK, 1.6, extra=' filter="url(#paperShadow)"')
+    s += rect(fx, fy, 10, fh, 5, RED, RED, 0)
+    s += txt(fx + 36, fy + fh / 2, "M = UᵀKᵀQU  →  M̃ = ΠM", ffs, INK, 900, cls="serif")
+    s += txt(fx + fw - 28, fy + fh / 2, "列中心化", 21, RED, 900, "end")
 
-    s += ellipse(**outer, fill="url(#blueSoft)", stroke=BLUE, sw=2.6)
-    s += ellipse(**inner, fill="url(#coralSoft)", stroke=RED, sw=2.2)
+    # decorative ledger ellipses
     s += ellipse(**dash, fill="none", stroke=GOLD, sw=3, dash="12 11")
-    s += txt(outer_label[0], outer_label[1], "符号幂  I(G)⁽ᵗ⁾", 28, INK, 900)
-    s += txt(inner["cx"], inner["cy"] - 10, "普通幂  I(G)ᵗ", 30 if variant == "16x9" else 26, "#fffaf0", 950, "middle")
+    s += ellipse(**outer, fill="url(#blueSoft)", stroke=BLUE, sw=2.8)
+    s += ellipse(**inner, fill="url(#coralSoft)", stroke=RED, sw=2.4)
+    s += txt(outer_label[0], outer_label[1], "总账本 · 总量守恒", 27, GOLD, 900)
+    cx0, cy0 = cover_label
+    s += txt(cx0, cy0, "覆盖 Coverage", 30 if variant == "16x9" else 26, INK, 950)
+    s += txt(cx0, cy0 + 42, "注意力抓住的谱能量", 20 if variant == "16x9" else 17, BLUE, 800)
+    s += txt(inner["cx"], inner["cy"] - 8, "干扰", 36 if variant == "16x9" else 30, "#fffaf0", 950, "middle")
+    s += txt(inner["cx"], inner["cy"] + 30, "Interference", 17, "#fff2eb", 800, "middle")
+
     bx, by, bw, bh = badge_pos
-    s += badge(bx, by, bw, bh, "差模  Dₜ", "多出来的那一块")
-    s += c5(*c5_pos)
+    s += badge(bx, by, bw, bh, "守恒：覆盖 ↔ 干扰", "此消彼长 · 总量不变", 26 if variant == "16x9" else 24, 17 if variant == "16x9" else 16)
+    s += txt(mini_pos[0], mini_pos[1], "eff-rank ≤ min( h , rank(U) , V − 1 )", 24 if variant == "16x9" else 21,
+             MUTED, 800, "middle", "mono")
     return s
 
 

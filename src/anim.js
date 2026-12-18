@@ -39,142 +39,88 @@
     const bt = (k, f) => (b[k] !== undefined ? b[k] : f);
 
     if (idx === 0) {
-      const left = byId('t-left');
-      show(left);
+      show(byId('t-left'));
       reveal(byId('t-formula'), local, bt('title', 0.8), 0.7);
-      reveal(byId('t-graph-wrap'), local, 0.1, 0.7);
+      reveal(byId('t-diagram'), local, 0.1, 0.7);
       reveal(byId('t-shell-dash'), local, bt('shell', 5.3), 0.8);
       reveal(byId('t-shell-label'), local, bt('shell', 5.3) + 0.35, 0.6);
-      // title words stay readable from the first frame
       ['t-kicker', 't-title1', 't-title2', 't-sub'].forEach((id) => show(byId(id)));
       return;
     }
     if (idx === 1) {
       reveal(byId('pre-left'), local, 0.45, 0.7);
-      reveal(byId('pre-right'), local, bt('algebra', 9.5), 0.7);
-      reveal(byId('pre-note'), local, bt('note', 17.0), 0.6);
+      reveal(byId('pre-mid'), local, bt('attn', 4.0), 0.7);
+      reveal(byId('pre-right'), local, bt('softmax', 8.0), 0.7);
+      const pn = bt('softmax', 8.0) + 4.2;
+      reveal(byId('pre-note'), local, Math.min(pn, Math.max(0.6, sc.duration - 1.4)), 0.6);
       return;
     }
     if (idx === 2) {
-      show(byId('g-panel'));
-      reveal(byId('g-graph-wrap'), local, bt('graph', 0.4), 0.7);
-      reveal(byId('g-edge-label'), local, bt('ideal', 2.7) + 0.15, 0.5);
-      reveal(byId('g-formula'), local, bt('ideal', 2.7), 0.7);
-      reveal(byId('g-power-1'), local, bt('powers', 10.5), 0.6);
-      reveal(byId('g-power-2'), local, bt('powers', 10.5) + 0.55, 0.6);
-      const vs = byId('g-right').querySelector('circle');
-      reveal(vs, local, bt('powers', 10.5) + 1.05, 0.4);
+      const def = bt('def', 1.5);
+      reveal(byId('op-formula'), local, def, 0.7);
+      const proj = bt('proj', 4.5);
+      reveal(byId('op-shapes'), local, proj, 0.6);
+      reveal(byId('op-desc'), local, proj + 0.45, 0.6);
+      const ctr = bt('center', 8.5);
+      reveal(byId('op-grid'), local, ctr, 0.7);
+      reveal(byId('op-grid-cap'), local, ctr + 0.4, 0.5);
+      const pi = bt('pi', 12.5);
+      reveal(byId('op-note'), local, pi, 0.6);
+      reveal(byId('op-note-text'), local, pi + 0.15, 0.55);
       return;
     }
     if (idx === 3) {
-      const left = byId('d-left');
-      show(left);
-      reveal(byId('d-outer'), local, bt('include', 0.4), 0.7);
-      reveal(byId('d-inner'), local, bt('define', 3.0), 0.7);
-      reveal(byId('d-shell'), local, bt('measure', 10.55), 0.8);
-      reveal(byId('d-shell-label'), local, bt('measure', 10.55) + 0.35, 0.6);
-      reveal(byId('d-card1'), local, bt('define', 3.0) + 0.7, 0.6);
-      reveal(byId('d-card2'), local, bt('zero', 13.95), 0.6);
+      reveal(byId('inv-left'), local, bt('shift', 1.2), 0.7);
+      const inv = bt('inv', 7.5);
+      [1, 2, 3, 4].forEach((n, k) => reveal(byId('inv-' + n), local, inv + k * 0.3, 0.55));
+      reveal(byId('inv-exact'), local, bt('exact', 15.5), 0.6);
       return;
     }
     if (idx === 4) {
-      const seq = bt('seq', 0.4);
-      ['s-box0', 's-arrow0', 's-box1', 's-arrow1', 's-box2'].forEach((id, k) => reveal(byId(id), local, seq + k * 0.18, 0.55));
-      reveal(byId('s-exact'), local, seq + 1.25, 0.6);
-      reveal(byId('s-impl'), local, bt('ineq', 5.7), 0.7);
+      reveal(byId('ld-bars'), local, bt('ledger', 0.6), 0.75);
+      reveal(byId('ld-right'), local, bt('cover', 2.8), 0.7);
+      reveal(byId('ld-note'), local, bt('trade', 8.0), 0.6);
       return;
     }
     if (idx === 5) {
-      show(byId('b-left'));
-      reveal(byId('b-cycle'), local, bt('cycle', 0.4), 0.7);
-      reveal(byId('b-hood'), local, bt('neigh', 3.6), 0.7);
-      reveal(byId('b-residual'), local, bt('sum', 9.9), 0.6);
-      reveal(byId('b-formula'), local, bt('sum', 9.9), 0.7);
-      reveal(byId('b-note1'), local, bt('sum', 9.9) + 0.9, 0.6);
-      reveal(byId('b-note2'), local, bt('induct', 14.7), 0.6);
+      const eff = bt('eff', 1.0);
+      reveal(byId('rk-formula'), local, eff, 0.7);
+      reveal(byId('rk-spec'), local, eff + 0.45, 0.7);
+      const bnd = bt('bound', 6.0);
+      [1, 2, 3].forEach((n, k) => reveal(byId('rk-' + n), local, bnd + k * 0.35, 0.55));
+      reveal(byId('rk-min'), local, bt('min', 13.0), 0.65);
       return;
     }
     if (idx === 6) {
-      show(byId('tools-center'));
-      const keys = ['hall', 'cover', 'colon', 'exchange', 'ge'];
-      const defs = [2.4, 3.8, 5.2, 7.5, 10.5];
-      keys.forEach((k, i) => {
-        const t0 = bt(k, defs[i]);
-        reveal(byId('tl-' + k), local, t0, 0.45);
-        reveal(byId('tool-' + k), local, t0 + 0.08, 0.6);
-      });
+      reveal(byId('un-left'), local, bt('head', 0.6), 0.7);
+      reveal(byId('un-right'), local, bt('aniso', 4.5), 0.7);
+      reveal(byId('un-same'), local, bt('same', 9.5), 0.65);
       return;
     }
     if (idx === 7) {
-      show(byId('three-left'));
-      const lv = bt('levels', 0.4);
-      reveal(byId('three-bar1'), local, lv, 0.6);
-      reveal(byId('three-bar2'), local, lv + 0.45, 0.6);
-      reveal(byId('three-bar3'), local, lv + 0.9, 0.6);
-      const md = bt('modules', 5.1);
-      reveal(byId('three-c1'), local, md, 0.6);
-      reveal(byId('three-c2'), local, md + 0.5, 0.6);
-      reveal(byId('three-c3'), local, md + 1.0, 0.6);
-      reveal(byId('three-conn'), local, bt('support', 11.7), 0.5);
-      reveal(byId('three-note'), local, bt('support', 11.7) + 0.2, 0.6);
+      reveal(byId('mh-no'), local, bt('no', 3.5), 0.55);
+      reveal(byId('mh-cond'), local, bt('count', 10.0), 0.7);
       return;
     }
     if (idx === 8) {
-      reveal(byId('w-card1'), local, bt('single', 0.4), 0.7);
-      reveal(byId('w-c1'), local, bt('q', 1.8), 0.6);
-      reveal(byId('w-card2'), local, bt('pair', 9.3), 0.7);
+      reveal(byId('sk-dims'), local, bt('sink', 0.8), 0.7);
+      reveal(byId('sk-tight'), local, bt('tight', 10.0), 0.7);
       return;
     }
     if (idx === 9) {
-      show(byId('f-left'));
-      reveal(byId('f-layer-q'), local, bt('first', 0.4), 0.6);
-      reveal(byId('f-card1'), local, bt('split', 1.9), 0.6);
-      reveal(byId('f-card2'), local, bt('betti', 3.3), 0.6);
-      reveal(byId('f-card3'), local, bt('cm', 4.7), 0.6);
+      reveal(byId('co-left'), local, bt('cor', 0.5), 0.7);
+      reveal(byId('co-out'), local, bt('out', 4.0), 0.65);
+      reveal(byId('co-right'), local, bt('bal', 9.0), 0.7);
       return;
     }
     if (idx === 10) {
-      show(byId('cm-left'));
-      reveal(byId('cm-del'), local, bt('delete', 1.6), 0.6);
-      reveal(byId('cm-orphan'), local, bt('deleted', 6.8), 0.55);
-      reveal(byId('cm-cycle'), local, bt('delete', 1.6) + 0.45, 0.7);
-      reveal(byId('cm-dom'), local, bt('dom', 3.5), 0.7);
-      reveal(byId('cm-checks'), local, bt('iff', 10.4), 0.7);
-      reveal(byId('cm-check'), local, bt('iff', 10.4) + 0.5, 0.5);
-      reveal(byId('cm-formula'), local, bt('depth', 12.8), 0.7);
-      return;
-    }
-    if (idx === 11) {
-      show(byId('l-left'));
-      reveal(byId('l-graph'), local, bt('local', 0.4), 0.7);
-      ['1', '3', '5'].forEach((n) => reveal(byId('l-ind-' + n), local, bt('firstlayer', 6.3), 0.6));
-      reveal(byId('l-count'), local, bt('firstlayer', 6.3) + 0.65, 0.6);
-      reveal(byId('l-card1'), local, bt('compare', 9.5), 0.7);
-      reveal(byId('l-card2'), local, bt('closure', 12.9), 0.7);
-      reveal(byId('l-poly'), local, bt('poly', 17.2), 0.65);
-      return;
-    }
-    if (idx === 12) {
-      reveal(byId('e-beam'), local, bt('edge', 1.2), 0.6);
-      reveal(byId('e-layer1'), local, bt('edge', 1.2) + 0.15, 0.6);
-      const cp = bt('copies', 3.1);
-      reveal(byId('e-layer2'), local, cp, 0.6);
-      reveal(byId('e-arrow0'), local, cp + 0.3, 0.4);
-      reveal(byId('e-layer3'), local, cp + 0.55, 0.6);
-      reveal(byId('e-arrow1'), local, cp + 0.85, 0.4);
-      reveal(byId('e-layer4'), local, cp + 1.1, 0.6);
-      reveal(byId('e-arrow2'), local, cp + 1.4, 0.4);
-      reveal(byId('e-ass'), local, bt('ass', 6.6), 0.7);
-      reveal(byId('e-persist'), local, bt('persist', 9.7), 0.6);
-      return;
-    }
-    if (idx === 13) {
-      reveal(byId('c-kicker'), local, bt('problem', 0.4), 0.6);
-      reveal(byId('c-line1'), local, bt('module', 7.3), 0.8);
-      reveal(byId('c-line2'), local, bt('module', 7.3) + 0.55, 0.7);
-      reveal(byId('c-flow'), local, bt('land', 8.4), 0.8);
-      reveal(byId('c-badge'), local, bt('land', 8.4) + 0.8, 0.6);
-      reveal(byId('c-cycle'), local, 0.2, 0.8);
+      reveal(byId('c-kicker'), local, bt('land', 0.4), 0.6);
+      const rev = bt('rev', 1.5);
+      reveal(byId('c-line1'), local, rev, 0.75);
+      reveal(byId('c-line2'), local, rev + 1.1, 0.7);
+      const two = bt('two', 7.5);
+      reveal(byId('c-flow'), local, two, 0.8);
+      reveal(byId('c-badge'), local, two + 0.9, 0.6);
       return;
     }
   }

@@ -217,9 +217,17 @@
       if (value > peak) peak = value;
     }
     if (!Number.isFinite(peak)) throw new Error("CodeAudio synthesis produced invalid samples");
-    if (peakLimit && peak > peakLimit) {
-      const scale = peakLimit / peak;
-      for (let i = 0; i < samples.length; i += 1) samples[i] *= scale;
+    // Per-sample soft knee above peakLimit only: leave every below-threshold sample
+    // bit-exact (a whole-track rescale would change level and destroy SNR).
+    if (peakLimit) {
+      const knee = 0.02;
+      for (let i = 0; i < samples.length; i += 1) {
+        const value = samples[i];
+        const a = Math.abs(value);
+        if (a > peakLimit) {
+          samples[i] = Math.sign(value) * (peakLimit + knee * Math.tanh((a - peakLimit) / knee));
+        }
+      }
     }
     return { samples, rate, duration: length / rate };
   }

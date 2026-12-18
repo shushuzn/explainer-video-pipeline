@@ -8,7 +8,7 @@ description: 用纯代码 SVG + CodeAudio 流水线制作任意主题的中文�
 
 这套工程把“任意主题的文字要点”变成完整投稿视频，不调用视频生成模型：`script.json` 驱动全流程，纯代码生成暖纸面 SVG 动画帧，音频按 CodeAudio（`<cosine>` + `<band>`）编码进 SVG 并在浏览器内解码，最终合成 MP4 并导出 PNG 封面。
 
- 参考实现位于仓库 `shushuzn/explainer-video-pipeline`（工作区父目录的 `explainer-video-pipeline/`）：根工程是流水线基座与既有数学视频，**新主题放在该仓库的 `videos/<topic-slug>/` 子工程里，不新建 GitHub 仓库，也不覆盖根工程**。
+基座与当前主题工程就在仓库 `shushuzn/explainer-video-pipeline` 的根目录（工作区父目录的 `explainer-video-pipeline/`）：**所有主题都在这个仓库的根目录上迭代，不新建 GitHub 仓库，也不嵌套 `videos/` 等多套工程**；换主题时在根目录改写 `script.json`、`tools/visuals.py`、`src/anim.js`、`tools/covers.py` 等并提交新 commit，旧主题保留在 git 历史中。
 
 ## 一、把主题变成脚本
 
@@ -55,12 +55,12 @@ description: 用纯代码 SVG + CodeAudio 流水线制作任意主题的中文�
 
 ## 三、工程脚手架改动清单
 
-新主题在 `explainer-video-pipeline/videos/<topic-slug>/` 下从已有子工程（如 `videos/coverage-interference-video/`）复制后逐项改：
+在当前主题工程根目录下逐项改（如需保留当前版用于回看，用 git 分支/提交历史，不要复制出第二套工程目录）：
 - `tools/pipeline.py`、`tools/checks.py`、`tools/visuals.py`、`tools/covers.py` 里的主 SVG 文件名（如 `src/<topic>.svg`）；
 - `tools/checks.py`：`staged` 揭示断言改成 3–4 个“先隐藏后出现”的 `(元素id, 场景id, beat键)`；`qwen_hits` 允许 `[]` 或 `["README.md"]`；
 - `README.md`：换成新主题的目录、章节表、场景数；
-- 其余工具（`tools/audio.py`、`tools/codeaudio.py`、`src/codeaudio.js`）一般保持不动；根 `.gitignore` 已排除 `videos/*/build/`、`videos/*/output/*`、`videos/*/src/*.svg`；
-- 推送时只 commit/push 到原仓库 `explainer-video-pipeline`，不要另建仓库。
+- 其余工具（`tools/audio.py`、`tools/codeaudio.py`、`src/codeaudio.js`）一般保持不动；根 `.gitignore` 已排除 `build/`、`output/*`、`src/*.svg`；
+- 推送时只 commit/push 到原仓库 `explainer-video-pipeline`，不要另建仓库，也不要在仓库里再嵌套一套工程副本。
 
 ## 四、流水线与交付
 
