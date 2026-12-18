@@ -50,6 +50,12 @@
       return;
     }
     if (idx === 1) {
+      reveal(byId('pre-left'), local, 0.45, 0.7);
+      reveal(byId('pre-right'), local, bt('algebra', 9.5), 0.7);
+      reveal(byId('pre-note'), local, bt('note', 17.0), 0.6);
+      return;
+    }
+    if (idx === 2) {
       show(byId('g-panel'));
       reveal(byId('g-graph-wrap'), local, bt('graph', 0.4), 0.7);
       reveal(byId('g-edge-label'), local, bt('ideal', 2.7) + 0.15, 0.5);
@@ -60,7 +66,7 @@
       reveal(vs, local, bt('powers', 10.5) + 1.05, 0.4);
       return;
     }
-    if (idx === 2) {
+    if (idx === 3) {
       const left = byId('d-left');
       show(left);
       reveal(byId('d-outer'), local, bt('include', 0.4), 0.7);
@@ -71,14 +77,14 @@
       reveal(byId('d-card2'), local, bt('zero', 13.95), 0.6);
       return;
     }
-    if (idx === 3) {
+    if (idx === 4) {
       const seq = bt('seq', 0.4);
       ['s-box0', 's-arrow0', 's-box1', 's-arrow1', 's-box2'].forEach((id, k) => reveal(byId(id), local, seq + k * 0.18, 0.55));
       reveal(byId('s-exact'), local, seq + 1.25, 0.6);
       reveal(byId('s-impl'), local, bt('ineq', 5.7), 0.7);
       return;
     }
-    if (idx === 4) {
+    if (idx === 5) {
       show(byId('b-left'));
       reveal(byId('b-cycle'), local, bt('cycle', 0.4), 0.7);
       reveal(byId('b-hood'), local, bt('neigh', 3.6), 0.7);
@@ -88,7 +94,7 @@
       reveal(byId('b-note2'), local, bt('induct', 14.7), 0.6);
       return;
     }
-    if (idx === 5) {
+    if (idx === 6) {
       show(byId('tools-center'));
       const keys = ['hall', 'cover', 'colon', 'exchange', 'ge'];
       const defs = [2.4, 3.8, 5.2, 7.5, 10.5];
@@ -99,7 +105,7 @@
       });
       return;
     }
-    if (idx === 6) {
+    if (idx === 7) {
       show(byId('three-left'));
       const lv = bt('levels', 0.4);
       reveal(byId('three-bar1'), local, lv, 0.6);
@@ -113,13 +119,13 @@
       reveal(byId('three-note'), local, bt('support', 11.7) + 0.2, 0.6);
       return;
     }
-    if (idx === 7) {
+    if (idx === 8) {
       reveal(byId('w-card1'), local, bt('single', 0.4), 0.7);
       reveal(byId('w-c1'), local, bt('q', 1.8), 0.6);
       reveal(byId('w-card2'), local, bt('pair', 9.3), 0.7);
       return;
     }
-    if (idx === 8) {
+    if (idx === 9) {
       show(byId('f-left'));
       reveal(byId('f-layer-q'), local, bt('first', 0.4), 0.6);
       reveal(byId('f-card1'), local, bt('split', 1.9), 0.6);
@@ -127,7 +133,7 @@
       reveal(byId('f-card3'), local, bt('cm', 4.7), 0.6);
       return;
     }
-    if (idx === 9) {
+    if (idx === 10) {
       show(byId('cm-left'));
       reveal(byId('cm-del'), local, bt('delete', 1.6), 0.6);
       reveal(byId('cm-orphan'), local, bt('deleted', 6.8), 0.55);
@@ -138,7 +144,7 @@
       reveal(byId('cm-formula'), local, bt('depth', 12.8), 0.7);
       return;
     }
-    if (idx === 10) {
+    if (idx === 11) {
       show(byId('l-left'));
       reveal(byId('l-graph'), local, bt('local', 0.4), 0.7);
       ['1', '3', '5'].forEach((n) => reveal(byId('l-ind-' + n), local, bt('firstlayer', 6.3), 0.6));
@@ -148,7 +154,7 @@
       reveal(byId('l-poly'), local, bt('poly', 17.2), 0.65);
       return;
     }
-    if (idx === 11) {
+    if (idx === 12) {
       reveal(byId('e-beam'), local, bt('edge', 1.2), 0.6);
       reveal(byId('e-layer1'), local, bt('edge', 1.2) + 0.15, 0.6);
       const cp = bt('copies', 3.1);
@@ -162,7 +168,7 @@
       reveal(byId('e-persist'), local, bt('persist', 9.7), 0.6);
       return;
     }
-    if (idx === 12) {
+    if (idx === 13) {
       reveal(byId('c-kicker'), local, bt('problem', 0.4), 0.6);
       reveal(byId('c-line1'), local, bt('module', 7.3), 0.8);
       reveal(byId('c-line2'), local, bt('module', 7.3) + 0.55, 0.7);

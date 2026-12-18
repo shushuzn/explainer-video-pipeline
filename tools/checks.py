@@ -73,7 +73,7 @@ def static_checks():
             "samples": sum(int(t.attrib["samples"]) for t in tracks),
             "external_src": any(t.attrib.get("src") for t in tracks),
         }
-    expect = {"tracks": 13, "samples": code_index["total_samples"], "external_src": False}
+    expect = {"tracks": len(timeline["scenes"]), "samples": code_index["total_samples"], "external_src": False}
     for name, got in embedded.items():
         assert got == expect, (name, got)
     if has_voice:
@@ -117,11 +117,13 @@ def browser_checks(timeline, full=False):
             const first = window.CodeAudio.parseTrack(tracks[0]);
             return {tracks: tracks.length, rate: first.rate, length: first.length};
         }""")
-        assert main_audio == {"tracks": 13, "rate": code_index["rate"], "length": code_index["tracks"][0]["samples"]}, main_audio
+        n_scenes = len(timeline["scenes"])
+        assert main_audio == {"tracks": n_scenes, "rate": code_index["rate"], "length": code_index["tracks"][0]["samples"]}, main_audio
 
-        staged = [("cm-orphan", 9, "deleted"), ("l-poly", 10, "poly"), ("e-persist", 11, "persist")]
-        for sid, idx, beat_key in staged:
-            sc_st = timeline["scenes"][idx]
+        staged = [("cm-orphan", "cm", "deleted"), ("l-poly", "local", "poly"), ("e-persist", "edge", "persist")]
+        by_id = {sc["id"]: sc for sc in timeline["scenes"]}
+        for sid, sid_scene, beat_key in staged:
+            sc_st = by_id[sid_scene]
             page.evaluate("(x) => window.setTime(x)", sc_st["start"] + 0.1)
             early = float(page.evaluate(f"document.getElementById('{sid}').style.opacity"))
             late = float(sc_st["beats"].get(beat_key, sc_st["duration"] * 0.6)) + 0.4
@@ -147,7 +149,7 @@ def browser_checks(timeline, full=False):
             assert label.endswith(scene["label"]), f"voice label mismatch in {scene['id']}: {label}"
         voice.evaluate("async () => { await window.__voiceTest.decodeAudio(); return true; }")
         audio_info = voice.evaluate("window.__codeAudioInfo")
-        assert audio_info["tracks"] == 13, audio_info
+        assert audio_info["tracks"] == len(timeline["scenes"]), audio_info
         assert abs(audio_info["duration"] - timeline["total"]) < 0.05, audio_info
         voice.click("#playBtn")
         voice.wait_for_timeout(900)

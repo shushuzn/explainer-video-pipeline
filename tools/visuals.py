@@ -313,6 +313,47 @@ def build_main():
     s0.append(g("t-nested", "".join(r0)))
     s0_scene = g("scene-title", "".join(s0), cls="scene")
 
+    # ---------- scene 1 prerequisites ----------
+    pre = []
+    lp = card(100, 185, 832, 648, accent=BLUE)
+    lp += txt(138, 228, "前置 01 · 图论 / GRAPH THEORY", size=20, fill=BLUE, weight=900, extra='letter-spacing="2"')
+    lp += txt(138, 282, "图 G = (V, E) 只用到四件事", size=33, fill=INK, weight=900)
+
+    def pre_item(x, y, w, title, sub, col):
+        item = rct(x, y, w, 116, 20, WHITE, INK, 1.4)
+        item += rct(x, y + 18, 8, 80, 4, col, col, 0)
+        item += txt(x + 30, y + 42, title, size=27, fill=INK, weight=900)
+        item += txt(x + 30, y + 80, sub, size=19, fill=MUTED, weight=700)
+        return item
+
+    lp += pre_item(138, 330, 350, "边  edge", "一条边 {i,j} ↔ xᵢxⱼ", RED)
+    lp += pre_item(512, 330, 350, "圈  cycle", "奇环 C —— 本片主角", GOLD)
+    lp += pre_item(138, 470, 350, "独立集", "两两互不相邻的顶点", GREEN)
+    lp += pre_item(512, 470, 350, "匹配", "两两不共端点的边", LAV)
+    lp += pill(138, 616, 724, 58, "诱导子图 G[C] · 闭邻域 N[C] · 剩余图", fill=SOFT_BLUE, stroke=BLUE, color=BLUE, size=22)
+    lp += txt(138, 744, "边 → 边理想 · 奇环 → 上界 · 独立集与匹配 → 工具箱", size=20, fill=MUTED, weight=700)
+    pre.append(g("pre-left", lp))
+
+    rp = card(988, 185, 832, 648, accent=GOLD)
+    rp += txt(1026, 228, "前置 02 · 交换代数 / ALGEBRA", size=20, fill=GOLD, weight=900, extra='letter-spacing="2"')
+    rp += txt(1026, 282, "从环与理想，一路到正则度", size=33, fill=INK, weight=900)
+    pre_rows = [
+        ("01", "环 R 与理想 I", "R = k[x₁,…,xₙ]；I 由边单项式生成", BLUE),
+        ("02", "幂 Iᵗ 与符号幂 I⁽ᵗ⁾", "普通幂直接相乘；符号幂靠局部化定义", RED),
+        ("03", "商模 M / N", "把 N 商掉：Dₜ 就是一个商模", GREEN),
+        ("04", "正则度 reg", "极小自由分解的终点刻度", LAV),
+    ]
+    for k, (num, t1, t2, col) in enumerate(pre_rows):
+        yy = 326 + k * 122
+        rp += rct(1026, yy, 756, 106, 20, WHITE, INK, 1.4)
+        rp += circ(1072, yy + 53, 24, col, col, 0)
+        rp += txt(1072, yy + 54, num, size=15, fill=WHITE, weight=900, anchor="middle", cls="mono")
+        rp += txt(1114, yy + 38, t1, size=27, fill=INK, weight=900)
+        rp += txt(1114, yy + 76, t2, size=19, fill=MUTED, weight=700)
+    pre.append(g("pre-right", rp))
+    pre.append(g("pre-note", txt(960, 858, "记不清就暂停回看 —— 后面每个概念第一次出现时，都会配图再讲一遍", size=23, fill=INK2, weight=800, anchor="middle")))
+    s_pre_scene = g("scene-prereq", "".join(pre), cls="scene")
+
     # ---------- scene 1 graph ----------
     s1 = []
     p1 = card(100, 185, 930, 660)
@@ -787,7 +828,7 @@ def build_main():
     s12.append(txt(1730, 896, "C₂q₋₁", size=22, fill=RED, weight=900, anchor="middle", cls="serif"))
     s12_scene = g("scene-closing", "".join(s12), cls="scene")
 
-    scenes_html = "\n".join([s0_scene, s1_scene, s2_scene, s3_scene, s4_scene, s5_scene, s6_scene, s7_scene, s8_scene, s9_scene, s10_scene, s11_scene, s12_scene])
+    scenes_html = "\n".join([s0_scene, s_pre_scene, s1_scene, s2_scene, s3_scene, s4_scene, s5_scene, s6_scene, s7_scene, s8_scene, s9_scene, s10_scene, s11_scene, s12_scene])
 
     svg = f'''<?xml version="1.0" encoding="UTF-8"?>
     <svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMid meet">
