@@ -3,7 +3,7 @@
 
 CodeAudio represents audio as overlapping windowed cosines:
   - <cosine at="..." gainOffsetDb="..." bins="..."/>
-  - <audio xmlns="urn:audio-mdct" profile="mdct-r24000-h384-q63-legacybg" ...>
+  - <audio xmlns="urn:audio-mdct" profile="mdct-r24000-h384-q255-legacybg" ...>
 The browser decoder rebuilds the waveform from quantized coefficients.
 The decoder also accepts the official reference q9 profiles (e.g. r16000-h512-q9).
 """
@@ -21,9 +21,9 @@ CODEDIR = ROOT / "build" / "tracks"
 INDEX = CODEDIR / "index.json"
 DEFAULT_RATE = 24000
 DEFAULT_HOP = 384
-DEFAULT_TOP_K = 224
+DEFAULT_TOP_K = 288
 BAND_KEEP = 16
-DEFAULT_QMAX = 63
+DEFAULT_QMAX = 255
 
 
 def load_audio(path: Path, rate: int = DEFAULT_RATE) -> np.ndarray:
@@ -126,7 +126,9 @@ def encode_samples(samples: np.ndarray, rate: int = DEFAULT_RATE, hop: int = DEF
 
     maxc = np.max(np.abs(coeff), axis=1)
     gains = np.where(maxc > 1e-9, 20.0 * np.log10(np.maximum(maxc, 1e-9)), -200.0)
-    gains_int = np.clip(np.round(gains), -200, 60).astype(np.int16)
+    # ceil, not round: round-down makes max|coeff| > frame gain, the peak bin clips to 1.0 and
+    # costs ~5-10 dB SNR. With ceil the frame peak maps inside [0, 1] and only q rounding remains.
+    gains_int = np.clip(np.ceil(gains), -200, 60).astype(np.int16)
 
     scale = np.power(10.0, gains_int / 20.0)
     ratio = np.zeros_like(coeff)

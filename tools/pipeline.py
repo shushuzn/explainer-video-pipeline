@@ -135,8 +135,9 @@ def _render_worker(start, end, force, quiet=True):
         if page.evaluate("document.querySelectorAll('.scene.active').length") != 1:
             raise RuntimeError("expected 1 active scene at t=0")
         cdp = page.context.new_cdp_session(page)
+        shot_opts = {"format": "png", "optimizeForSpeed": True}
         for k, fi in enumerate(range(start, end)):
-            out = FRAMES / f"frame_{fi:05d}.jpg"
+            out = frame_path(fi)
             if out.exists() and not force:
                 skipped += 1
             else:
@@ -144,7 +145,7 @@ def _render_worker(start, end, force, quiet=True):
                 page.evaluate("(t) => window.setTime(t)", t)
                 if errors:
                     raise RuntimeError(f"page errors while rendering t={t}: {errors}")
-                shot = cdp.send("Page.captureScreenshot", {"format": "jpeg", "quality": 85, "optimizeForSpeed": True})
+                shot = cdp.send("Page.captureScreenshot", shot_opts)
                 out.write_bytes(base64.b64decode(shot["data"]))
                 rendered += 1
             if (k + 1) % every == 0 or k + 1 == total:
@@ -229,14 +230,22 @@ def _spawn_workers(ranges, total, force, stage_name="render", t0=None):
 
 
 STAMP = FRAMES / ".stamp.json"
-RENDER_QUALITY = 85
+# Lossless PNG intermediates: JPEG q85 frames capped the final video at ~44.6 dB PSNR
+# no matter how good the x264 settings were; PNG + crf16 medium reaches ~53.8 dB.
+FRAME_EXT = "png"
+X264_CRF = 16
+X264_PRESET = "medium"
+
+
+def frame_path(i):
+    return FRAMES / f"frame_{i:05d}.{FRAME_EXT}"
 
 
 def svg_fingerprint():
     """Frames are only valid for one exact (SVG bytes, timeline duration, fps, jpeg quality) combination."""
     tl = timeline()
     return {"svg_sha1": hashlib.sha1(SVG.read_bytes()).hexdigest()[:16], "total": float(tl["total"]),
-            "fps": float(tl["fps"]), "quality": RENDER_QUALITY}
+            "fps": float(tl["fps"]), "frame_format": FRAME_EXT}
 
 
 def frames_current():
@@ -248,7 +257,7 @@ def frames_current():
             return False, "svg/timeline changed"
     except Exception:
         return False, "bad stamp"
-    have = sum(1 for i in range(total) if (FRAMES / f"frame_{i:05d}.jpg").exists())
+    have = sum(1 for i in range(total) if frame_path(i).exists())
     if have != total:
         return False, f"{have}/{total} frames"
     return True, f"{total} frames"
@@ -269,7 +278,7 @@ def stage_render(jobs=DEFAULT_JOBS, force=False, only_scenes=None):
                 log("render", "skip", frames=total, seconds=0.0, why=why)
                 record("render", status="skip", seconds=0.0, frames=total)
                 return
-            if any(FRAMES.glob("frame_*.jpg")):
+            if any(FRAMES.glob("frame_*.*")):
                 log("render", "invalidate", why=why)
                 force = True
         jobs = max(1, int(jobs or DEFAULT_JOBS))
@@ -356,14 +365,15 @@ def stage_mp4(force=False):
         if dst.exists():
             log("mp4", "rebuild", why=why)
     total = total_frames()
-    missing = [i for i in range(total) if not (FRAMES / f"frame_{i:05d}.jpg").exists()]
+    missing = [i for i in range(total) if not frame_path(i).exists()]
     if missing:
         raise RuntimeError(f"missing {len(missing)} frames (first: {missing[0]}) - run `pipeline.py render` first")
     OUT.mkdir(exist_ok=True)
     cmd = [
         "ffmpeg", "-y", "-v", "error", "-framerate", str(fps),
-        "-i", str(FRAMES / "frame_%05d.jpg"), "-i", str(audio_wav),
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+        "-i", str(FRAMES / f"frame_%05d.{FRAME_EXT}"), "-i", str(audio_wav),
+        "-c:v", "libx264", "-preset", X264_PRESET, "-crf", str(X264_CRF),
+        "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
         "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
         "-shortest", "-movflags", "+faststart",
         "-metadata", f"title={tl.get('title', '')}",

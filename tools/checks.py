@@ -2,9 +2,10 @@
 """Stage 4 - verify: static + Chromium DOM checks, then decode SVG audio to build/svg_audio.wav."""
 import argparse
 import base64
-import wave
 import json
+import math
 import re
+import wave
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -207,6 +208,20 @@ def decode_svg_audio(out_wav: Path | None = None) -> dict:
     return result
 
 
+def svg_audio_snr(wav_path: Path, rate: int) -> float:
+    """SNR (dB) of the SVG-decoded soundtrack against build/mix.wav resampled to the track rate."""
+    import numpy as np
+
+    import codeaudio
+    with wave.open(str(wav_path), "rb") as w:
+        dec = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").astype(np.float32) / 32768.0
+    ref = codeaudio.load_audio(ROOT / "build" / "mix.wav", rate)
+    n = min(len(dec), len(ref))
+    sig = float(np.sqrt(np.mean(ref[:n] ** 2))) or 1e-9
+    err = float(np.sqrt(np.mean((dec[:n] - ref[:n]) ** 2))) or 1e-12
+    return 20 * math.log10(sig / err)
+
+
 def run(level: str = "default") -> dict:
     """level: static (about 1 s) | default (static + main DOM + SVG decode) | full (+ voice-test playback)."""
     import time
@@ -218,7 +233,9 @@ def run(level: str = "default") -> dict:
         browser_checks(timeline, full=(level == "full"))
         decoded = decode_svg_audio()
         assert abs(float(decoded["duration"]) - float(timeline["total"])) < 0.05, (decoded, timeline["total"])
-        report["svg_audio"] = {k: decoded[k] for k in ("rate", "samples", "duration", "bytes")}
+        snr = svg_audio_snr(Path(decoded["wav"]), int(decoded["rate"]))
+        assert snr >= 42.0, f"SVG-decoded audio SNR {snr:.2f} dB < 42 dB (check CodeAudio encoding parameters)"
+        report["svg_audio"] = {**{k: decoded[k] for k in ("rate", "samples", "duration", "bytes")}, "snr_db": round(snr, 2)}
     report["seconds"] = round(time.time() - t0, 2)
     return report
 

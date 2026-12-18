@@ -22,14 +22,14 @@ python3 tools/pipeline.py sample --scene 1 --mix  # 听成片混音：旁白+配
 python3 tools/pipeline.py preview                 # 每场景 3 帧预览图 -> build/preview/（约 5 秒）
 python3 tools/pipeline.py status                  # 一眼看清各产物是否最新、上次各阶段耗时
 python3 tools/pipeline.py verify --level static   # 秒级静态校验（约 3 秒）
-python3 tools/pipeline.py verify                  # 默认：静态 + 主 SVG DOM + 解码（约 13 秒）
-python3 tools/pipeline.py verify --level full     # 再加语音测试页播放/暂停/重播（约 21 秒）
+python3 tools/pipeline.py verify                  # 默认：静态 + 主 SVG DOM + 解码 + SNR 门禁（约 17 秒）
+python3 tools/pipeline.py verify --level full     # 再加语音测试页播放/暂停/重播（约 28 秒）
 python3 tools/pipeline.py render --only-scenes 0 --force
 ```
 
 `sample` 实测：单场景首次约 3 秒、缓存命中约 1.5 秒、两场景拼接约 2 秒、`--mix` 约 0.8 秒。默认链路走 CodeAudio 编解码（验证 SVG 音轨）；加 `--mix` 则直接走成片混音（配乐、场景音效、响度归一），用来判断最终听感。TTS 缓存按 `sha1(音色|语速|音调|音量|文本)` 命名在 `build/tts/`，换音色不会冲突；`audio` 阶段 13 段并发合成约 7 秒。
 
-**增量与失效**：`render` 完成后写入 `build/frames/.stamp.json`（SVG 哈希 + 总时长 + 帧率 + JPEG 质量）；重新生成 SVG 或改脚本后再次 `render` 会自动判定旧帧失效并整批重渲，未变则秒跳过。`mp4` 阶段若 `output/final.mp4` 比音轨和帧都新且 ffprobe 时长与时间线一致也会跳过，否则自动重建；`status` 逐项标出 ok / STALE。
+**增量与失效**：`render` 完成后写入 `build/frames/.stamp.json`（SVG 哈希 + 总时长 + 帧率 + 中间帧格式）；重新生成 SVG 或改脚本后再次 `render` 会自动判定旧帧失效并整批重渲，未变则秒跳过。`mp4` 阶段若 `output/final.mp4` 比音轨和帧都新且 ffprobe 时长与时间线一致也会跳过，否则自动重建；`status` 逐项标出 ok / STALE。
 
 ## 阶段一览
 
@@ -39,8 +39,8 @@ python3 tools/pipeline.py render --only-scenes 0 --force
 | `tracks` | 把混音编码为 13 条 CodeAudio 轨道 | `build/mix.wav`、`build/timeline.json` | `build/tracks/track_*.xml`、`index.json` |
 | `svg` | 生成自包含动画 SVG（`--with-voice-test` 时再生成语音测试页） | `build/timeline.json`、`build/tracks/`、`src/anim.js`、`src/codeaudio.js` | `src/math_discrepancy.svg`、可选 `src/voice_test.svg` |
 | `verify` | 静态 / DOM / 解码校验 | `src/*.svg` | `build/svg_audio.wav`、`build/stage_report.json` |
-| `render` | 并行逐帧截图（CDP 直截 JPEG q85、断点续渲、进度/ETA、可按场景、`.stamp.json` 校验新鲜度） | `src/math_discrepancy.svg` | `build/frames/frame_%05d.jpg` |
-| `mp4` | 帧 + SVG 解码音轨 → MP4（已是最新则跳过），用 ffprobe 断言分辨率/帧率/音轨/时长 | `build/frames/`、`build/svg_audio.wav` | `output/final.mp4` |
+| `render` | 并行逐帧截图（CDP 直截无损 PNG、断点续渲、进度/ETA、可按场景、`.stamp.json` 校验新鲜度；2 核实测全片 7.8 分钟、帧约 5.2 GB） | `src/math_discrepancy.svg` | `build/frames/frame_%05d.png` |
+| `mp4` | PNG 帧 + SVG 解码音轨 → x264 `crf 16 / preset medium`、BT.709 标记、AAC 192k（已是最新则跳过），用 ffprobe 断言分辨率/帧率/音轨/时长 | `build/frames/`、`build/svg_audio.wav` | `output/final.mp4` |
 | `covers` | 封面 SVG → PNG，并断言 PNG 格式与尺寸 | — | `src/cover_*.svg`、`output/cover*.png` |
 | `meta` | 从 `script.json` 的 `activity.title/subtitle/intro/tags` 与时间线生成标题简介 | `script.json`、`build/timeline.json` | `output/title_intro.md` |
 | `preview` | 每场景 3 帧抽检 | `src/math_discrepancy.svg` | `build/preview/*.jpg` |
@@ -75,7 +75,7 @@ python3 tools/pipeline.py render --only-scenes 0 --force
 - 旁白：`edge-tts` 逐场景并发合成，词级边界用于对齐 `caption_switch`、`beats` 与画面揭示。
 - 响度：按 ITU-R BS.1770 对**立体声**混音测积分响度（双声道能量相加），迭代增益直到落到 `target_lufs ± 0.05 LU`，超过 `peak_dbfs` 时用 tanh 软限幅；当前实测 −16.02 LUFS、峰值 −3.21 dBFS，`audio` 阶段输出 `lufs_raw / lufs_final / peak_dbfs`。
 - 配乐/音效：`numpy` 原创合成；每个场景的 `sfx` 列表写清音效类型、触发点（秒偏移或 `beats` 键名）与增益，不再写死在代码里。
-- CodeAudio：24 kHz、hop=384（32 ms 窗 / 16 ms 步进）、全局 top-224 系数、每频段至少 16 强系数、`qmax=63`，profile `mdct-r24000-h384-q63-legacybg`；13 条约 13.8 MB，重建 SNR 约 32 dB。
+- CodeAudio：24 kHz、hop=384（32 ms 窗 / 16 ms 步进）、全局 top-288 系数、每频段至少 16 强系数、`qmax=255`，profile `mdct-r24000-h384-q255-legacybg`；13 条约 18.3 MB，SVG 解码重建 SNR 实测 47.0 dB（此前 `top-224 / qmax 63 / 增益四舍五入` 只有 32.5 dB，其中增益向下取整会让每帧峰值系数被削、单这一项就损失约 8 dB）。
 
 ## 目录
 
@@ -112,9 +112,20 @@ explainer-video-pipeline/
 ## 校验内容
 
 - **static（约 3 秒）**：SVG 轨道数 = 13、无外链音频、时间线与 `script.json` 字幕一致、`anim.js` 引用的元素 ID 齐全、SVG 文本不含参考项目名（仅 README 提及）。
-- **default（约 13 秒）**：在 static 基础上跑 Chromium 主 SVG DOM 断言（逐场景 active、字幕切换、标签、按 `beats` 的延迟揭示）并把轨道解码成 `build/svg_audio.wav`，断言解码时长 = 时间线总时长。
-- **full（约 21 秒）**：再加语音测试页的解码/播放/暂停/重播断言（需先 `svg --with-voice-test`）。
+- **default（约 17 秒）**：在 static 基础上跑 Chromium 主 SVG DOM 断言（逐场景 active、字幕切换、标签、按 `beats` 的延迟揭示）并把轨道解码成 `build/svg_audio.wav`，断言解码时长 = 时间线总时长，且解码音轨相对原始混音的 **SNR ≥ 42 dB**（质量门禁，当前 47.0 dB）。
+- **full（约 28 秒）**：再加语音测试页的解码/播放/暂停/重播断言（需先 `svg --with-voice-test`）。
 - **mp4 / covers**：各自产出后立即用 ffprobe / Pillow 断言规格，不合规直接失败。
+
+## 成片画质（当前实测）
+
+| 项目 | 数值 |
+| --- | --- |
+| 中间帧 | 无损 PNG 1920×1080（不再经 JPEG 有损中转） |
+| 视频编码 | H.264 `crf 16 / preset medium`，yuv420p，BT.709 标记，24 fps |
+| 成片相对无损帧 | PSNR 平均 **55.55 dB**（最低 48.96）、SSIM **0.9987** |
+| 成片音轨 | SVG CodeAudio 解码 SNR **47.04 dB**；AAC 192 kbps / 48 kHz / 立体声 |
+| 成片响度 | −16.0 LUFS（EBU R128 实测），真峰值 −3.2 dBFS |
+| 成片体积 / 时长 | 14.5 MB / 238.6 秒（旧版 10.1 MB，PSNR 44.6 dB、SSIM 0.9912、音频 SNR 32.5 dB） |
 
 ## 说明与限制
 
