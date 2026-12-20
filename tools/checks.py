@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from placeholders import assert_no_placeholders  # noqa: E402
 from relations import validate_layout_relation  # noqa: E402
+from theme import LIGHT_THEMES, get_theme  # noqa: E402
 
 
 def _script():
@@ -38,6 +39,9 @@ def collect_ids(path):
 def static_checks():
     script_obj = _script()
     assert_no_placeholders("通过 verify 校验或进入交付", script_obj)
+    theme_name = (script_obj.get("activity") or {}).get("theme") or "paper"
+    assert theme_name in LIGHT_THEMES, f"activity.theme={theme_name!r} 不是亮色主题；只允许 {list(LIGHT_THEMES)}"
+    get_theme(theme_name)  # also asserts bright background + ink contrast
     ids = collect_ids(SVG)
     refs = set(re.findall(r"byId\('([^']+)'\)", ANIM.read_text(encoding="utf-8")))
     missing = [ref for ref in refs if ref not in ids]

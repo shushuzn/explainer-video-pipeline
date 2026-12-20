@@ -1,4 +1,10 @@
-"""Shared visual themes for the template SVG and PNG covers (select via activity.theme)."""
+#!/usr/bin/env python3
+"""Shared LIGHT-ONLY visual themes for the template SVG and PNG covers.
+
+The template requirement is a bright background. Only palettes whose background
+relative luminance is high and whose ink contrast is strong are accepted; dark
+themes are not defined. Select via activity.theme.
+"""
 
 THEMES = {
     "paper": {
@@ -8,22 +14,6 @@ THEMES = {
         "soft_blue": "#dbe6f6", "soft_gold": "#f5e7c2", "soft_red": "#f5d8cf",
         "blue_from": "#d7e4f8", "blue_to": "#bcd1f1", "red_from": "#e96a50", "red_to": "#cc432c",
         "shadow": "#2b2116", "shadow_op": "0.11",
-    },
-    "ink": {
-        "bg": "#0f141c", "bg_top": "#161d29", "bg_bot": "#0b1017", "glow": "#5b8def", "glow_op": "0.22",
-        "card": "#182130", "ink": "#f2eee3", "ink2": "#cfd5de", "muted": "#8f9aab", "rule": "#334052",
-        "track": "#263142", "grid": "#9fb4d0", "accents": ["#ff6b57", "#6aa9ff", "#f2c14e", "#5fd0b0"],
-        "soft_blue": "#1f3a5c", "soft_gold": "#4a3d1f", "soft_red": "#4a2624",
-        "blue_from": "#2a4d7a", "blue_to": "#1e3a5f", "red_from": "#b84536", "red_to": "#8e2e24",
-        "shadow": "#000000", "shadow_op": "0.35",
-    },
-    "blueprint": {
-        "bg": "#0e2a44", "bg_top": "#123656", "bg_bot": "#0a2238", "glow": "#8ecae6", "glow_op": "0.20",
-        "card": "#12395c", "ink": "#eef7ff", "ink2": "#b9d6ef", "muted": "#82aed0", "rule": "#3c6d92",
-        "track": "#1c4a70", "grid": "#a8d4f0", "accents": ["#ffb703", "#fb8500", "#8ecae6", "#90e0a0"],
-        "soft_blue": "#164a72", "soft_gold": "#4b3d1b", "soft_red": "#4d2c1d",
-        "blue_from": "#1e5b87", "blue_to": "#164a72", "red_from": "#c2571a", "red_to": "#8f3d10",
-        "shadow": "#04121f", "shadow_op": "0.35",
     },
     "sage": {
         "bg": "#eef1e6", "bg_top": "#f6f8f0", "bg_bot": "#dfe6d3", "glow": "#fffbe8", "glow_op": "0.80",
@@ -41,8 +31,57 @@ THEMES = {
         "blue_from": "#d6cbe9", "blue_to": "#b9a9d8", "red_from": "#db7b63", "red_to": "#b9533b",
         "shadow": "#33201a", "shadow_op": "0.12",
     },
+    "sky": {
+        "bg": "#eaf3fb", "bg_top": "#f6fbff", "bg_bot": "#dbe9f6", "glow": "#ffffff", "glow_op": "0.90",
+        "card": "#fbfdff", "ink": "#12263a", "ink2": "#2c445c", "muted": "#60778d", "rule": "#b9cfe2",
+        "track": "#dce9f5", "grid": "#12263a", "accents": ["#c2412d", "#245ea8", "#a9751a", "#1f7f70"],
+        "soft_blue": "#d6e8f8", "soft_gold": "#f5e8c4", "soft_red": "#f6d9d1",
+        "blue_from": "#d5e6f7", "blue_to": "#b8d3ee", "red_from": "#e56b52", "red_to": "#c7462f",
+        "shadow": "#0b2236", "shadow_op": "0.10",
+    },
+    "lilac": {
+        "bg": "#f2effa", "bg_top": "#faf8ff", "bg_bot": "#e5dff3", "glow": "#ffffff", "glow_op": "0.88",
+        "card": "#fdfcff", "ink": "#241d33", "ink2": "#3c334f", "muted": "#736987", "rule": "#cfc5df",
+        "track": "#e4dcf0", "grid": "#241d33", "accents": ["#b8443a", "#4357a6", "#9a711a", "#2f7d70"],
+        "soft_blue": "#dfdcf5", "soft_gold": "#f4e7c5", "soft_red": "#f4d8d1",
+        "blue_from": "#dfdaf5", "blue_to": "#c7bfe8", "red_from": "#df725e", "red_to": "#bd4a39",
+        "shadow": "#1e1730", "shadow_op": "0.10",
+    },
 }
+
+LIGHT_THEMES = tuple(THEMES.keys())
+
+
+def _srgb_channel(v: float) -> float:
+    v = max(0.0, min(1.0, v))
+    return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+
+
+def _relative_luminance(color: str) -> float:
+    h = color.lstrip("#")
+    r, g, b = (int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+    return 0.2126 * _srgb_channel(r) + 0.7152 * _srgb_channel(g) + 0.0722 * _srgb_channel(b)
+
+
+def _contrast(a: str, b: str) -> float:
+    la, lb = _relative_luminance(a), _relative_luminance(b)
+    hi, lo = max(la, lb), min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def assert_light_palette(name: str) -> dict:
+    """Reject dark/unreadable themes: bright background and strong ink contrast are mandatory."""
+    if name not in THEMES:
+        raise ValueError(f"theme {name!r} 不是亮色主题；模板只允许亮色主题：{list(LIGHT_THEMES)}")
+    th = THEMES[name]
+    bg_l = _relative_luminance(th["bg"])
+    contrast = _contrast(th["bg"], th["ink"])
+    if bg_l < 0.72 or contrast < 7.0:
+        raise ValueError(
+            f"theme {name!r} 不符合亮色模板要求：背景亮度 {bg_l:.3f}（需 ≥0.72），正文对比度 {contrast:.2f}（需 ≥7.0）"
+        )
+    return th
 
 
 def get_theme(name):
-    return THEMES.get(name or "paper", THEMES["paper"])
+    return assert_light_palette((name or "paper").strip())

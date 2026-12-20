@@ -34,7 +34,7 @@ python3 tools/pipeline.py verify --level full     # 再加语音测试页播放/
 | --- | --- | --- |
 | `audio` | 女声 TTS（`zh-CN-XiaoxiaoNeural`，并发+缓存）+ 词边界 + 原创配乐/音效 + BS.1770 响度归一 + 字幕 | `build/timeline.json`、`build/mix.wav`、`output/subtitles.srt` |
 | `tracks` | 把混音按场景数编码为 CodeAudio 轨道（24 kHz、hop 384、top-288、qmax 255） | `build/tracks/track_*.xml`、`index.json` |
-| `svg` | 按主题与 `layout.type` 生成自包含动画 SVG（15 种版式 + 6 种主视觉 + 5 套主题） | 主 SVG（`src/<slug>.svg`）、可选 `src/voice_test.svg` |
+| `svg` | 按亮色主题与 `layout.type` 生成自包含动画 SVG（15 种版式 + 6 种主视觉 + 5 套亮色主题） | 主 SVG（`src/<slug>.svg`）、可选 `src/voice_test.svg` |
 | `verify` | 占位符门禁 + 静态 / Chromium DOM / 分段揭示 / 解码 / SNR ≥ 42 dB | `build/svg_audio.wav` |
 | `render` | 无损 PNG 逐帧截图（断点续渲、`.stamp.json` 判定失效） | `build/frames/frame_%05d.png` |
 | `mp4` | 占位符门禁 → PNG 帧 + SVG 解码音轨 → x264 crf 16 / medium、BT.709、AAC 192k，ffprobe 断言 | `output/final.mp4` |
@@ -96,7 +96,7 @@ python3 tools/pipeline.py verify --level full     # 再加语音测试页播放/
 
 ### 主题与封面主视觉
 
-`activity.theme` 选配色：`paper`（默认暖纸）、`ink`（深墨）、`blueprint`（蓝图）、`sage`（青绿）、`sunset`（暖霞）；同一套版式在不同主题下背景、卡片、强调色与网格都会变化。`activity.cover_motif` 选封面主视觉（`orbit` / `chain` / `grid` / `wave` / `bars` / `nodes`，缺省时取首个 hero 场景的 `layout.motif`），`cover_kicker`、`cover_formula`、`cover_chips[]` 控制封面眉题、公式卡与底部标签；不同内容可得到完全不同的封面构图。
+`activity.theme` 选**亮色**配色：`paper`（默认暖纸）、`sage`（浅青绿）、`sunset`（暖霞）、`sky`（晴空浅蓝）、`lilac`（浅紫）；同一套版式在不同主题下背景、卡片、强调色与网格都会变化。**模板硬性要求亮色**：不定义深色主题，`theme.py` 会校验背景亮度 ≥ 0.72、正文对比度 ≥ 7.0，深色或不符合要求的主题直接报错；`verify` 也会校验 `activity.theme` 只能取上述亮色主题。`activity.cover_motif` 选封面主视觉（`orbit` / `chain` / `grid` / `wave` / `bars` / `nodes`，缺省时取首个 hero 场景的 `layout.motif`），`cover_kicker`、`cover_formula`、`cover_chips[]` 控制封面眉题、公式卡与底部标签；不同内容可得到完全不同的封面构图。
 
 ## 目录
 
@@ -125,6 +125,7 @@ explainer-video-pipeline/
 ## 校验内容
 
 - **占位符门禁**：`tools/placeholders.py` 统一扫描用户可见文案与顶层 `placeholder` 标记；`verify` 与所有交付阶段（`render/mp4/covers/meta/all`）在发现占位符时立即阻断，`status` 将脚本和成品标为 `BLOCKED`。
+- **亮色主题门禁**：`tools/theme.py` 仅保留 5 套亮色主题（`paper/sage/sunset/sky/lilac`），并按背景相对亮度与正文对比度强制校验；`covers.py`、`visuals.py` 与 `verify` 都拒绝深色或不存在的主题。
 - **关系语义门禁**：`tools/relations.py` 校验每个非 `hero` 场景的 `layout.relation` 与 `layout.type` 匹配；`flow` 只能 `progressive`，`cards/list/closing` 只能 `parallel`，不匹配时 `svg` 与 `verify` 直接失败。
 - **static**：占位符门禁、SVG 轨道数 = 场景数、无外链音频、时间线与 `script.json` 场景/字幕一致、`anim.js` 引用的元素 ID 齐全、SVG 轨道均为内嵌、简介剥离规则自检。
 - **default**：在 static 基础上跑 Chromium 主 SVG DOM 断言（逐场景 active、字幕切换、标签、每个场景 `data-beat` 元素按 beat 延迟揭示），解码音轨并断言时长一致、相对原始混音 SNR ≥ 42 dB。

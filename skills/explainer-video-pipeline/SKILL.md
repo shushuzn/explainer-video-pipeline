@@ -47,7 +47,7 @@ description: 用纯代码 SVG + CodeAudio 流水线制作任意主题的中文�
    - `layout.type` 取 15 种通用版式之一，**按内容形状选择，不要每期都用同一组图**：`hero`（开场；可配 `motif`: orbit/chain/grid/wave/bars/nodes）、`cards`、`split`、`list`、`bars`、`formula`、`compare`、`table`、`chain`（重复单元/序列）、`layers`（层级/逐级）、`flow`（**仅递进**步骤/时间/因果）、`cycle`（闭环/循环）、`grid`（四象限）、`axis`（数轴/连续谱/阶段）、`closing`（收束）。字段见 README「场景模板」。
    - **每个非 `hero` 场景必须写 `layout.relation`，且必须与版式匹配**：`cards/split/list/formula/closing → parallel`；`flow → progressive`；`layers → hierarchical`；`chain → sequence`；`cycle → cycle`；`compare → contrast`；`table → contrast` 或 `parallel`；`grid → parallel` 或 `contrast`；`axis → continuous` 或 `progressive`；`bars → quantitative`。`tools/relations.py` 在 `svg`/`verify` 中强校验，画面右上角显示「关系 · 并列/递进/层级…」徽章。
    - **并列与递进绝不能混**：并列原因/分类/因素/要点用 `cards`、`list`、`grid`、`table`、`closing`，**禁止用 `flow` 的箭头**；只有真正有先后顺序、时间顺序或因果递进才用 `flow`；逐级展开用 `layers`；数轴/代际/阶段用 `axis`。写旁白与选版式前先判断关系，再落字段。
-   - `activity.theme` 选配色（`paper`/`ink`/`blueprint`/`sage`/`sunset`）；`activity.cover_motif`、`cover_kicker`、`cover_formula`、`cover_chips` 控制封面构图，使不同主题的封面与成片画面明显不同。
+   - `activity.theme` 只能选**亮色**主题（`paper`/`sage`/`sunset`/`sky`/`lilac`）；模板硬性要求亮色，禁止深色主题，`theme.py` 会校验背景亮度 ≥ 0.72、对比度 ≥ 7.0 并在不合格时报错；`activity.cover_motif`、`cover_kicker`、`cover_formula`、`cover_chips` 控制封面构图，使不同主题的封面与成片画面明显不同。
 
 ## 二、通用美术与动画
 
@@ -90,6 +90,7 @@ python3 tools/pipeline.py meta           # 终端直接打印标题与简介（�
 
 - 标题/简介：`meta` 直接打印，不写 title/intro 文档；`intro` 可保留完整草稿，流水线自动剥离末尾的“流水线元信息句”（纯代码 SVG 动画、N 个章节/场景、约 X 分钟/分半/秒、fps、分辨率等），正文不受影响；`verify --level static` 会校验清洗规则和内置断言，**不要用针对单个视频的截止标记**。
 - 封面/图片类交付物默认 PNG，保留无损，标题简介标注 PNG 尺寸。
+- **模板必须亮色**：只允许 `paper` / `sage` / `sunset` / `sky` / `lilac` 五套亮色主题（见 `tools/theme.py`），不定义任何深色主题；生成主 SVG 与封面时 `get_theme()` 会强制校验背景相对亮度与正文对比度，`verify` 也检查 `activity.theme`。若主题名写错或用了深色名会直接失败，不要用深色背景、深色卡片或暗色封面。
 - **模板不得写死主题文案**：`closing` 底部徽章由 `layout.footer` 提供（缺省“要点回顾”），不得在 `visuals.py`/`covers.py` 里硬编码“核心命题·成立条件”等具体内容；`closing` 要点是并列回顾，画面只用分隔点不用箭头。
 - 视频与源 SVG 中**不得出现参考开源项目名（如 qwen）**，仅 README 可提；不要把“视频生成模型”当卖点。
 - 配音固定走现有 `edge-tts` 女声 + CodeAudio 内嵌链路；用户没明说时不要引入别的 TTS/音频方案。
