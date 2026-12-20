@@ -44,7 +44,9 @@ description: 用纯代码 SVG + CodeAudio 流水线制作任意主题的中文�
    - **`scenes` 必须在 `video.scenes` 下**；每个场景 `captions` 两段，第二段用于后半句，`caption_switch` 由词边界自动算。
    - **`beats` 的值、`caption_mark` 必须是 `voice` 的子串**（发音替换后），否则时间线拿不到节拍；`sfx.at` 可用秒偏移或 beats 键名。
    - 旁白公式/符号写成便于 TTS 朗读的中文（如“X 的转置”“V 减一”），英文术语可保留；`pronunciations` 做兜底替换。
-   - `layout.type` 取 15 种通用版式之一，**按内容形状选择，不要每期都用同一组图**：`hero`（开场；可配 `motif`: orbit/chain/grid/wave/bars/nodes）、`cards`、`split`、`list`、`bars`、`formula`、`compare`、`table`、`chain`（重复单元/序列）、`layers`（层级/递进）、`flow`（步骤/流程）、`cycle`（闭环/循环）、`grid`（四象限）、`axis`（数轴/连续谱）、`closing`（收束）。字段见 README「场景模板」。
+   - `layout.type` 取 15 种通用版式之一，**按内容形状选择，不要每期都用同一组图**：`hero`（开场；可配 `motif`: orbit/chain/grid/wave/bars/nodes）、`cards`、`split`、`list`、`bars`、`formula`、`compare`、`table`、`chain`（重复单元/序列）、`layers`（层级/逐级）、`flow`（**仅递进**步骤/时间/因果）、`cycle`（闭环/循环）、`grid`（四象限）、`axis`（数轴/连续谱/阶段）、`closing`（收束）。字段见 README「场景模板」。
+   - **每个非 `hero` 场景必须写 `layout.relation`，且必须与版式匹配**：`cards/split/list/formula/closing → parallel`；`flow → progressive`；`layers → hierarchical`；`chain → sequence`；`cycle → cycle`；`compare → contrast`；`table → contrast` 或 `parallel`；`grid → parallel` 或 `contrast`；`axis → continuous` 或 `progressive`；`bars → quantitative`。`tools/relations.py` 在 `svg`/`verify` 中强校验，画面右上角显示「关系 · 并列/递进/层级…」徽章。
+   - **并列与递进绝不能混**：并列原因/分类/因素/要点用 `cards`、`list`、`grid`、`table`、`closing`，**禁止用 `flow` 的箭头**；只有真正有先后顺序、时间顺序或因果递进才用 `flow`；逐级展开用 `layers`；数轴/代际/阶段用 `axis`。写旁白与选版式前先判断关系，再落字段。
    - `activity.theme` 选配色（`paper`/`ink`/`blueprint`/`sage`/`sunset`）；`activity.cover_motif`、`cover_kicker`、`cover_formula`、`cover_chips` 控制封面构图，使不同主题的封面与成片画面明显不同。
 
 ## 二、通用美术与动画
@@ -63,6 +65,7 @@ description: 用纯代码 SVG + CodeAudio 流水线制作任意主题的中文�
 - 主 SVG 文件名自动取 `activity.slug`，`tools/pipeline.py`、`tools/checks.py`、`tools/visuals.py` 均已动态读取；
 - `tools/checks.py` 的分段揭示断言是通用的（每个场景取最晚 `data-beat` 元素，校验开场隐藏、到 beat 后显示），无需逐视频改写；
 - 不要为单个视频把主题内容写进 README / Skill / 工具代码；仓库中的 `script.json` 保持模板占位并保留顶层 `"placeholder": true`；真实主题脚本必须替换所有占位符、移除 `placeholder` 后才能通过 `verify`；
+- 生成脚本时逐场景标注 `layout.relation`：先把内容关系判断为并列/递进/层级/序列/循环/对照/量化/连续，再选匹配版式；不要把并列分类放进 `flow`，也不要把递进步骤放进 `list`/`cards`；`closing` 的 `points` 是并列回顾，可用可选 `footer` 定制底部标签（缺省“要点回顾”）。
 - 推送时只 commit/push 到原仓库 `explainer-video-pipeline`，不要另建仓库，也不要在仓库里再嵌套一套工程副本。
 
 ## 四、流水线与交付
@@ -87,6 +90,7 @@ python3 tools/pipeline.py meta           # 终端直接打印标题与简介（�
 
 - 标题/简介：`meta` 直接打印，不写 title/intro 文档；`intro` 可保留完整草稿，流水线自动剥离末尾的“流水线元信息句”（纯代码 SVG 动画、N 个章节/场景、约 X 分钟/分半/秒、fps、分辨率等），正文不受影响；`verify --level static` 会校验清洗规则和内置断言，**不要用针对单个视频的截止标记**。
 - 封面/图片类交付物默认 PNG，保留无损，标题简介标注 PNG 尺寸。
+- **模板不得写死主题文案**：`closing` 底部徽章由 `layout.footer` 提供（缺省“要点回顾”），不得在 `visuals.py`/`covers.py` 里硬编码“核心命题·成立条件”等具体内容；`closing` 要点是并列回顾，画面只用分隔点不用箭头。
 - 视频与源 SVG 中**不得出现参考开源项目名（如 qwen）**，仅 README 可提；不要把“视频生成模型”当卖点。
 - 配音固定走现有 `edge-tts` 女声 + CodeAudio 内嵌链路；用户没明说时不要引入别的 TTS/音频方案。
 - 改标题/简介不必重渲染；改旁白、字幕、节拍或美术必须重跑对应阶段并让 `verify` 通过、`status` 全 ok。交付前先确认 `status` 的占位符门禁为 ok（非 BLOCKED）。

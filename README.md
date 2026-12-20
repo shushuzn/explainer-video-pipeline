@@ -52,27 +52,33 @@ python3 tools/pipeline.py verify --level full     # 再加语音测试页播放/
 
 ## 场景模板（script.json 结构）
 
-每个场景是 `video.scenes` 里的一项，`layout.type` 从 15 种通用版式中选一种，按内容自由组合；`layout` 里的文字全部是占位符：
+每个场景是 `video.scenes` 里的一项，`layout.type` 从 15 种通用版式中选一种，按内容自由组合；`layout` 里的文字全部是占位符。
 
-| `layout.type` | 适用内容 | 画面模板 |
-| --- | --- | --- |
-| `hero` | 开场定调 | 左：kicker + 大标题 + 公式卡 + 说明；右：按 `layout.motif` 选主视觉（`orbit` / `chain` / `grid` / `wave` / `bars` / `nodes`） |
-| `cards` | 并列概念 | 2–3 张并列卡片，各自按 beat 揭示 |
-| `split` | 定义 / 条件 / 反例 | 左公式卡 + 右编号要点 |
-| `list` | 并列性质 / 判断步骤 | 3 行编号卡片列表 |
-| `bars` | 分量对比 / 分布 | 横向条形账本 + 结论条 |
-| `formula` | 公式与条件 | 居中大公式卡 + 编号条件 |
-| `compare` | 两个视角对照 | 左右双栏 + 底部结论条 |
-| `table` | 多维度对比 | 表头 + 交替底色行 + 结论条 |
-| `chain` | 重复单元 / 序列 | 单元卡片成链 + 连接线 + 方括号与重复次数 n |
-| `layers` | 层级 / 递进结构 | 逐层缩进的阶梯色带 |
-| `flow` | 步骤 / 流程 | 带编号与箭头的横向流程卡 |
-| `cycle` | 循环 / 闭环 | 中心圆 + 环形分布节点与连线 |
-| `grid` | 2×2 分类 / 矩阵 | 四象限色块 + 可选坐标轴标签 |
-| `axis` | 连续谱 / 两端对比 | 数轴 + 标记点 + 悬浮说明卡 |
-| `closing` | 收束 | 大字标题 + 要点流程卡 + 徽章 |
+### 关系语义：并列 vs 递进（必填，强校验）
 
-场景通用字段：`id, label, voice, captions[2], caption_mark, duration_pad, beats{键: 旁白子串}, sfx[{kind, at, gain}], layout{type, kicker, ...}`。`beats` 的值与 `caption_mark` 必须是 `voice` 的子串；`layout` 中每个 `data-beat` 元素在 `src/anim.js` 里按同名 beat 自动揭示，无需写场景专属动画代码。各版式字段：
+**每个非 `hero` 场景都必须写 `layout.relation`**，且必须与版式语义匹配；`verify` 和 `svg` 阶段会拒绝不匹配的组合。`render_scene` 会在画面右上角显示「关系 · 并列 / 递进 / 层级 …」徽章，避免把并列因素画成先后步骤。
+
+| `layout.type` | 允许的 `layout.relation` | 适用内容 | 画面模板 |
+| --- | --- | --- | --- |
+| `hero` | 可省略 | 开场定调 | 左：kicker + 大标题 + 公式卡 + 说明；右：按 `layout.motif` 选主视觉（`orbit` / `chain` / `grid` / `wave` / `bars` / `nodes`） |
+| `cards` | `parallel` | **并列**概念（无先后） | 2–3 张并列卡片，各自按 beat 揭示，无箭头 |
+| `split` | `parallel` | 定义 / 条件 / 反例（左右并列） | 左公式卡 + 右编号要点，无箭头 |
+| `list` | `parallel` | **并列**性质 / 分类（无先后） | 3 行编号卡片列表，无箭头；有先后请用 `flow` |
+| `bars` | `quantitative` | 分量对比 / 分布 | 横向条形账本 + 结论条 |
+| `formula` | `parallel` | 公式与并列条件 | 居中大公式卡 + 编号条件 |
+| `compare` | `contrast` | 两个视角对照 | 左右双栏 + 底部结论条 |
+| `table` | `contrast` / `parallel` | 多维度对比 | 表头 + 交替底色行 + 结论条 |
+| `chain` | `sequence` | 重复单元 / 固定序列 | 单元卡片成链 + 连接线 + 方括号与重复次数 n |
+| `layers` | `hierarchical` | 层级 / 逐级展开 | 逐层缩进的阶梯色带 |
+| `flow` | `progressive` | **递进**步骤 / 时间顺序 / 因果链 | 带编号与箭头的横向流程卡；**禁止用于并列因素或分类** |
+| `cycle` | `cycle` | 闭环循环 | 中心圆 + 环形分布节点与连线 |
+| `grid` | `parallel` / `contrast` | 2×2 分类 / 矩阵（象限为并列） | 四象限色块 + 可选坐标轴标签 |
+| `axis` | `continuous` / `progressive` | 连续谱 / 数轴 / 阶段推进 | 数轴 + 标记点 + 悬浮说明卡 |
+| `closing` | `parallel` | 收束：并列要点回顾 | 大字标题 + 并列要点卡（分隔点，无箭头）+ 自定义 `footer` |
+
+> 速记：**并列用 `cards / list / grid / table / split / formula / closing`；递进用 `flow`；层级用 `layers`；连续用 `axis`；循环用 `cycle`。** 需要箭头就只能是真正的先后/因果递进，不能把“三条并列路径、四个并列原因”塞进 `flow`。
+
+场景通用字段：`id, label, voice, captions[2], caption_mark, duration_pad, beats{键: 旁白子串}, sfx[{kind, at, gain}], layout{type, relation, kicker, ...}`。`beats` 的值与 `caption_mark` 必须是 `voice` 的子串；`layout` 中每个 `data-beat` 元素在 `src/anim.js` 里按同名 beat 自动揭示，无需写场景专属动画代码。各版式字段：
 - `hero`：kicker / title / formula / note / motif
 - `cards`、`list`：kicker / items[{title,text}]
 - `split`：kicker / formula / formula_note / items[]
@@ -86,7 +92,7 @@ python3 tools/pipeline.py verify --level full     # 再加语音测试页播放/
 - `cycle`：kicker / center / nodes[{title,text}]
 - `grid`：kicker / quadrants[{title,text}] / x_axis[左,右] / y_axis[上,下]
 - `axis`：kicker / title / left_label / right_label / markers[{label,pos,note}] / note
-- `closing`：kicker / headline / points[]
+- `closing`：kicker / headline / points[] / footer（可选，默认“要点回顾”，必须由内容提供，不再写死主题文案）
 
 ### 主题与封面主视觉
 
@@ -119,6 +125,7 @@ explainer-video-pipeline/
 ## 校验内容
 
 - **占位符门禁**：`tools/placeholders.py` 统一扫描用户可见文案与顶层 `placeholder` 标记；`verify` 与所有交付阶段（`render/mp4/covers/meta/all`）在发现占位符时立即阻断，`status` 将脚本和成品标为 `BLOCKED`。
+- **关系语义门禁**：`tools/relations.py` 校验每个非 `hero` 场景的 `layout.relation` 与 `layout.type` 匹配；`flow` 只能 `progressive`，`cards/list/closing` 只能 `parallel`，不匹配时 `svg` 与 `verify` 直接失败。
 - **static**：占位符门禁、SVG 轨道数 = 场景数、无外链音频、时间线与 `script.json` 场景/字幕一致、`anim.js` 引用的元素 ID 齐全、SVG 轨道均为内嵌、简介剥离规则自检。
 - **default**：在 static 基础上跑 Chromium 主 SVG DOM 断言（逐场景 active、字幕切换、标签、每个场景 `data-beat` 元素按 beat 延迟揭示），解码音轨并断言时长一致、相对原始混音 SNR ≥ 42 dB。
 - **full**：再加语音测试页的解码/播放/暂停/重播断言（需先 `svg --with-voice-test`）。

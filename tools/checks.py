@@ -15,6 +15,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from placeholders import assert_no_placeholders  # noqa: E402
+from relations import validate_layout_relation  # noqa: E402
 
 
 def _script():
@@ -50,9 +51,12 @@ def static_checks():
     assert len(timeline["scenes"]) == len(script), "timeline/script scene count differs"
     layout_types = {"hero", "cards", "split", "list", "bars", "formula", "compare", "table",
                     "chain", "layers", "flow", "cycle", "grid", "axis", "closing"}
+    relation_errors = []
     for cfg in script:
         lt = (cfg.get("layout") or {}).get("type")
         assert lt in layout_types, f"scene {cfg.get('id')} has invalid layout.type: {lt}; expected one of {sorted(layout_types)}"
+        relation_errors.extend(validate_layout_relation(cfg))
+    assert not relation_errors, "版式关系错误（并列/递进必须分清）:\n- " + "\n- ".join(relation_errors)
 
     has_voice = VOICE_SVG.exists()
     voice_missing = []

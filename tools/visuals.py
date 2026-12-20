@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import codeaudio  # noqa: E402
 from theme import get_theme  # noqa: E402
+from relations import RELATION_LABELS, assert_layout_relations  # noqa: E402
 
 
 def _slug():
@@ -56,6 +57,7 @@ def _wrap(text, limit):
 def build_main():
     TIMELINE = json.loads((ROOT / "build" / "timeline.json").read_text(encoding="utf-8"))
     SCRIPT = json.loads((ROOT / "script.json").read_text(encoding="utf-8"))
+    assert_layout_relations(SCRIPT)
     ACT = SCRIPT.get("activity", {})
     VSCENES = {sc["id"]: sc for sc in SCRIPT["video"]["scenes"]}
     TRACKS = codeaudio.load_tracks(ROOT)
@@ -226,6 +228,11 @@ def build_main():
         typ = L.get("type", "cards")
         keys = list(sc.get("beats", {}).keys()) or ["a"]
         s = kicker(110, 168, L.get("kicker", sc.get("label", "")))
+        rel = (L.get("relation") or "").strip()
+        if typ != "hero" and rel in RELATION_LABELS:
+            # Make the relationship explicit on screen: 并列 / 递进 / 层级 / ...
+            s += rect(1538, 144, 262, 46, 23, WHITE, RULE, 1.4)
+            s += txt(1669, 168, f"关系 · {RELATION_LABELS[rel]}", 22, INK2, 900, "middle")
         accent = ACCENTS[i % len(ACCENTS)]
 
         if typ == "hero":
@@ -540,9 +547,11 @@ def build_main():
                 flow += rect(x, 480, cw, 170, 26, WHITE, INK, 1.8, ' filter="url(#paperShadow)"')
                 flow += txt(x + cw / 2, 566, p, 36, ACCENTS[k % len(ACCENTS)], 950, "middle")
                 if k < n - 1:
-                    flow += txt(x + cw + gap / 2, 566, "→", 40, MUTED, 800, "middle")
+                    # Closing points are parallel takeaways: separate with a dot, never an arrow.
+                    flow += circle(x + cw + gap / 2, 565, 5, MUTED, MUTED, 0)
+            footer = str(L.get("footer") or "要点回顾")
             flow += rect(660, 720, 600, 84, 22, RED, RED, 0)
-            flow += txt(960, 762, "核心命题 · 成立条件", 30, "#fffaf0", 900, "middle")
+            flow += txt(960, 762, footer, 30, "#fffaf0", 900, "middle")
             s += g(beat=keys[min(1, len(keys) - 1)], content=flow)
             return s
 
