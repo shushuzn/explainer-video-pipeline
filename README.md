@@ -50,7 +50,7 @@ python3 tools/pipeline.py verify --level full     # 再加语音测试页播放/
 
 ## 场景模板（script.json 结构）
 
-每个场景是 `video.scenes` 里的一项，`layout.type` 从 8 种通用版式中选一种，`layout` 里的文字全部是占位符：
+每个场景是 `video.scenes` 里的一项，`layout.type` 从 9 种通用版式中选一种，`layout` 里的文字全部是占位符：
 
 | `layout.type` | 模板位 | 作用 | 画面模板 |
 | --- | --- | --- | --- |
@@ -61,9 +61,10 @@ python3 tools/pipeline.py verify --level full     # 再加语音测试页播放/
 | `bars` | 可视化 | 用条形对比展示分量与总量 | 横向条形账本 + 结论条 |
 | `formula` | 量化与界 | 公式 + 2–3 条条件 | 居中大公式卡 + 编号条件 |
 | `compare` | 对比与统一 | 两个视角的对照与结论 | 左右双栏 + 底部结论条 |
+| `table` | 对比表 | 多维度并列对比 | 表头 + 交替底色行 + 结论条 |
 | `closing` | 收束 | 一句话总结 + 要点回扣 | 大字标题 + 要点流程卡 + 徽章 |
 
-场景通用字段：`id, label, voice, captions[2], caption_mark, duration_pad, beats{键: 旁白子串}, sfx[{kind, at, gain}], layout{type, kicker, ...}`。`beats` 的值与 `caption_mark` 必须是 `voice` 的子串；`layout` 中每个 `data-beat` 元素在 `src/anim.js` 里按同名 beat 自动揭示，无需写任何场景专属动画代码。各版式字段：`hero`（kicker/title/formula/note）、`cards`（kicker/items[{title,text}]）、`split`（kicker/formula/formula_note/items[]）、`list`（kicker/items[{title,text}]）、`bars`（kicker/title/items[{label,value}]/note）、`formula`（kicker/formula/items[]）、`compare`（kicker/left/right/conclusion）、`closing`（kicker/headline/points[]）。
+场景通用字段：`id, label, voice, captions[2], caption_mark, duration_pad, beats{键: 旁白子串}, sfx[{kind, at, gain}], layout{type, kicker, ...}`。`beats` 的值与 `caption_mark` 必须是 `voice` 的子串；`layout` 中每个 `data-beat` 元素在 `src/anim.js` 里按同名 beat 自动揭示，无需写任何场景专属动画代码。各版式字段：`hero`（kicker/title/formula/note）、`table`（kicker/columns/rows/note）、`cards`（kicker/items[{title,text}]）、`split`（kicker/formula/formula_note/items[]）、`list`（kicker/items[{title,text}]）、`bars`（kicker/title/items[{label,value}]/note）、`formula`（kicker/formula/items[]）、`compare`（kicker/left/right/conclusion）、`closing`（kicker/headline/points[]）。
 
 ## 目录
 

@@ -33,7 +33,12 @@ def _wrap(text, limit):
     text = str(text)
     if len(text) <= limit:
         return [text]
-    words = text.split(" ")
+    words = []
+    for tok in text.split(" "):
+        while len(tok) > limit:
+            words.append(tok[:limit])
+            tok = tok[limit:]
+        words.append(tok)
     lines, cur = [], ""
     for w in words:
         cand = (cur + " " + w).strip() if cur else w
@@ -236,6 +241,35 @@ def build_main():
                 txt(960, 742, L.get("conclusion", ""), 34, INK, 900, "middle")))
             return s
 
+        if typ == "table":
+            cols = L.get("columns", ["项目", "A", "B"])[:3]
+            rows = L.get("rows", [])
+            xs = [110, 470, 1140, 1810]
+            y0, hh = 212, 64
+            rh = min(92, int(552 / max(1, len(rows))))
+            tbl = rect(xs[0], y0, xs[3] - xs[0], hh, 16, INK, INK, 0)
+            for c in range(min(3, len(cols))):
+                tbl += txt(xs[c] + 28, y0 + hh / 2, cols[c], 28, "#fffaf0", 900)
+            for r, row in enumerate(rows):
+                ry = y0 + hh + 8 + r * rh
+                bg = WHITE if r % 2 == 0 else "#faf6ee"
+                tbl += rect(xs[0], ry, xs[3] - xs[0], rh - 8, 14, bg, RULE, 1.2)
+                for c in range(min(3, len(row))):
+                    val = str(row[c])
+                    col = accent if c == 0 else (BLUE if c == 1 else RED)
+                    fsize = 27 if c == 0 else 26
+                    lines = _wrap(val, int((xs[c + 1] - xs[c] - 56) / (fsize * 0.98)))[:2]
+                    yy = ry + (rh - 8) / 2 - (len(lines) - 1) * 17
+                    for k, ln in enumerate(lines):
+                        tbl += txt(xs[c] + 28, yy + k * 34, ln, fsize, col if c == 0 else INK2, 900 if c == 0 else 800)
+            s += g(beat=keys[0], content=tbl)
+            if L.get("note"):
+                nb = keys[min(1, len(keys) - 1)]
+                s += g(beat=nb, content=(
+                    rect(110, 788, 1700, 72, 20, SOFT_GOLD, GOLD, 1.5) +
+                    txt(150, 824, L.get("note", ""), 28, INK, 900)))
+            return s
+
         if typ == "closing":
             s += g(beat=keys[0], content=(
                 txt(960, 330, L.get("headline", ""), 70, INK, 950, "middle", "serif") +
@@ -257,7 +291,7 @@ def build_main():
             return s
 
         # unknown layout -> cards fallback
-        return s + g(beat=keys[0], content=txt(110, 300, "未知 layout.type：请使用 hero/cards/split/list/bars/formula/compare/closing", 30, RED, 800))
+        return s + g(beat=keys[0], content=txt(110, 300, "未知 layout.type：请使用 hero/cards/split/list/bars/formula/compare/table/closing", 30, RED, 800))
 
     parts = []
     parts.append(f'<rect width="{W}" height="{H}" fill="{PAPER}"/>')

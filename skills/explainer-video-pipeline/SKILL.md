@@ -43,7 +43,7 @@ description: 用纯代码 SVG + CodeAudio 流水线制作任意主题的中文�
    - **`scenes` 必须在 `video.scenes` 下**；每个场景 `captions` 两段，第二段用于后半句，`caption_switch` 由词边界自动算。
    - **`beats` 的值、`caption_mark` 必须是 `voice` 的子串**（发音替换后），否则时间线拿不到节拍；`sfx.at` 可用秒偏移或 beats 键名。
    - 旁白公式/符号写成便于 TTS 朗读的中文（如“X 的转置”“V 减一”），英文术语可保留；`pronunciations` 做兜底替换。
-   - `layout.type` 取 8 种通用版式之一：`hero`（kicker/title/formula/note）、`cards`（kicker/items[{title,text}]）、`split`（kicker/formula/formula_note/items[]）、`list`（kicker/items[{title,text}]）、`bars`（kicker/title/items[{label,value}]/note）、`formula`（kicker/formula/items[]）、`compare`（kicker/left/right/conclusion）、`closing`（kicker/headline/points[]）。
+   - `layout.type` 取 9 种通用版式之一：`hero`（kicker/title/formula/note）、`table`（kicker/columns/rows/note）、`cards`（kicker/items[{title,text}]）、`split`（kicker/formula/formula_note/items[]）、`list`（kicker/items[{title,text}]）、`bars`（kicker/title/items[{label,value}]/note）、`formula`（kicker/formula/items[]）、`compare`（kicker/left/right/conclusion）、`closing`（kicker/headline/points[]）。
 
 ## 二、通用美术与动画
 

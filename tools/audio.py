@@ -242,6 +242,11 @@ def build_bed(total: float, events, acfg: dict) -> np.ndarray:
     """BGM + SFX bed; events = [{"at": abs_seconds, "kind": "whoosh|pop|ding|sparkle", "gain": 0.5}]."""
     n = int(round(total * SR))
     bgm = make_bgm(total) if acfg.get("bgm", True) else np.zeros(n, dtype=np.float32)
+    if len(bgm) != n:
+        fit = np.zeros(n, dtype=np.float32)
+        m = min(n, len(bgm))
+        fit[:m] = bgm[:m]
+        bgm = fit
     sfx = np.zeros(n, dtype=np.float32)
     if acfg.get("sfx", True):
         for ev in events:

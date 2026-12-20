@@ -170,6 +170,8 @@ def _scene_ranges(only_scenes):
         a = int(round(float(sc["start"]) * fps))
         b = int(round((float(sc["start"]) + float(sc["duration"])) * fps))
         b = min(b, total_frames())
+        if idx == len(tl["scenes"]) - 1:
+            b = total_frames()
         if b > a:
             ranges.append((a, b))
     return ranges
@@ -290,7 +292,7 @@ def stage_render(jobs=DEFAULT_JOBS, force=False, only_scenes=None):
         label = f"{jobs} jobs"
     _spawn_workers(ranges, target, force, "render", t0)
     sec = round(time.time() - t0, 1)
-    if not only_scenes:
+    if not only_scenes or all(frame_path(i).exists() for i in range(total)):
         STAMP.write_text(json.dumps(svg_fingerprint(), ensure_ascii=False), encoding="utf-8")
     log("render", "ok", frames=target, jobs=len(ranges), target=label, seconds=sec)
     record("render", status="ok", seconds=sec, frames=target, target=label)

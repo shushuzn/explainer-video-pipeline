@@ -43,6 +43,10 @@ def static_checks():
         if (scene["label"], scene["captions"]) != (cfg["label"], cfg["captions"]):
             mismatch.append(scene["id"])
     assert len(timeline["scenes"]) == len(script), "timeline/script scene count differs"
+    layout_types = {"hero", "cards", "split", "list", "bars", "formula", "compare", "table", "closing"}
+    for cfg in script:
+        lt = (cfg.get("layout") or {}).get("type")
+        assert lt in layout_types, f"scene {cfg.get('id')} has invalid layout.type: {lt}; expected one of {sorted(layout_types)}"
 
     has_voice = VOICE_SVG.exists()
     voice_missing = []

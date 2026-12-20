@@ -4,8 +4,14 @@
     "title": "示例标题：一句话核心命题",
     "subtitle": "Template Topic · Subtitle Placeholder",
     "format": "纯代码 SVG 动画",
-    "intro": "这里是简介模板：用两三句话说明本期视频要回答的问题、核心结论与成立条件。把这段文字替换成你的内容即可；流水线会自动剥离末尾的格式与时长说明。全程纯代码 SVG 动画，共 9 个场景，约 1 分半。",
-    "tags": ["知识分享", "讲解视频", "SVG动画"]
+    "cover_kicker": "EXPLAINER VIDEO · 讲解视频",
+    "cover_formula": "核心公式 / 核心命题占位",
+    "intro": "这里是简介模板：用两三句话说明本期视频要回答的问题、核心结论与成立条件。把这段文字替换成你的内容即可；流水线会自动剥离末尾的格式与时长说明。全程纯代码 SVG 动画，9 个场景，约 1 分半。",
+    "tags": [
+      "知识分享",
+      "讲解视频",
+      "SVG动画"
+    ]
   },
   "video": {
     "fps": 24,
@@ -35,7 +41,10 @@
         ],
         "caption_mark": "用一句问题",
         "duration_pad": 1.2,
-        "beats": {"title": "这里是开场旁白", "formula": "点明本期"},
+        "beats": {
+          "title": "这里是开场旁白",
+          "core": "点明本期"
+        },
         "sfx": [],
         "layout": {
           "type": "hero",
@@ -55,15 +64,34 @@
         ],
         "caption_mark": "每个概念",
         "duration_pad": 1.15,
-        "beats": {"a": "概念一", "b": "概念二", "c": "概念三"},
-        "sfx": [{"kind": "whoosh", "at": "-0.08", "gain": 0.7}],
+        "beats": {
+          "a": "概念一",
+          "b": "概念二",
+          "c": "概念三"
+        },
+        "sfx": [
+          {
+            "kind": "whoosh",
+            "at": "-0.08",
+            "gain": 0.7
+          }
+        ],
         "layout": {
           "type": "cards",
           "kicker": "00 · 前置知识",
           "items": [
-            {"title": "前置概念 A", "text": "一句话定义或要点占位，替换为你的内容。"},
-            {"title": "前置概念 B", "text": "一句话定义或要点占位，替换为你的内容。"},
-            {"title": "前置概念 C", "text": "一句话定义或要点占位，替换为你的内容。"}
+            {
+              "title": "前置概念 A",
+              "text": "一句话定义或要点占位，替换为你的内容。"
+            },
+            {
+              "title": "前置概念 B",
+              "text": "一句话定义或要点占位，替换为你的内容。"
+            },
+            {
+              "title": "前置概念 C",
+              "text": "一句话定义或要点占位，替换为你的内容。"
+            }
           ]
         }
       },
@@ -77,8 +105,17 @@
         ],
         "caption_mark": "先写清对象",
         "duration_pad": 1.15,
-        "beats": {"def": "先写清对象", "prop": "再列出两条"},
-        "sfx": [{"kind": "ding", "at": "0.2", "gain": 0.45}],
+        "beats": {
+          "def": "先写清对象",
+          "prop": "再列出两条"
+        },
+        "sfx": [
+          {
+            "kind": "ding",
+            "at": "0.2",
+            "gain": 0.45
+          }
+        ],
         "layout": {
           "type": "split",
           "kicker": "01 · 定义与对象",
@@ -100,15 +137,27 @@
         ],
         "caption_mark": "它们是后续",
         "duration_pad": 1.15,
-        "beats": {"p1": "三条关键性质", "p2": "后续推演"},
+        "beats": {
+          "p1": "三条关键性质",
+          "p2": "后续推演"
+        },
         "sfx": [],
         "layout": {
           "type": "list",
           "kicker": "02 · 关键性质",
           "items": [
-            {"title": "性质一", "text": "一句话描述这条性质，替换为你的内容。"},
-            {"title": "性质二", "text": "一句话描述这条性质，替换为你的内容。"},
-            {"title": "性质三", "text": "一句话描述这条性质，替换为你的内容。"}
+            {
+              "title": "性质一",
+              "text": "一句话描述这条性质，替换为你的内容。"
+            },
+            {
+              "title": "性质二",
+              "text": "一句话描述这条性质，替换为你的内容。"
+            },
+            {
+              "title": "性质三",
+              "text": "一句话描述这条性质，替换为你的内容。"
+            }
           ]
         }
       },
@@ -122,16 +171,34 @@
         ],
         "caption_mark": "用条形对比",
         "duration_pad": 1.15,
-        "beats": {"bars": "画成图示", "note": "展示两个分量"},
-        "sfx": [{"kind": "whoosh", "at": "-0.08", "gain": 0.7}],
+        "beats": {
+          "bars": "画成图示",
+          "note": "展示两个分量"
+        },
+        "sfx": [
+          {
+            "kind": "whoosh",
+            "at": "-0.08",
+            "gain": 0.7
+          }
+        ],
         "layout": {
           "type": "bars",
           "kicker": "03 · 可视化",
           "title": "图示标题占位",
           "items": [
-            {"label": "分量 A", "value": 0.72},
-            {"label": "分量 B", "value": 0.48},
-            {"label": "总量", "value": 1.0}
+            {
+              "label": "分量 A",
+              "value": 0.72
+            },
+            {
+              "label": "分量 B",
+              "value": 0.48
+            },
+            {
+              "label": "总量",
+              "value": 1.0
+            }
           ],
           "note": "一句话点出图示想说明的结论。"
         }
@@ -146,8 +213,17 @@
         ],
         "caption_mark": "再逐项",
         "duration_pad": 1.15,
-        "beats": {"formula": "先写公式", "items": "逐项说明"},
-        "sfx": [{"kind": "ding", "at": "0.2", "gain": 0.45}],
+        "beats": {
+          "formula": "先写公式",
+          "items": "逐项说明"
+        },
+        "sfx": [
+          {
+            "kind": "ding",
+            "at": "0.2",
+            "gain": 0.45
+          }
+        ],
         "layout": {
           "type": "formula",
           "kicker": "04 · 量化与界",
@@ -169,37 +245,72 @@
         ],
         "caption_mark": "它们其实",
         "duration_pad": 1.15,
-        "beats": {"left": "两个视角", "right": "同一条约束"},
+        "beats": {
+          "left": "两个视角",
+          "right": "同一条约束"
+        },
         "sfx": [],
         "layout": {
           "type": "compare",
           "kicker": "05 · 对比与统一",
-          "left": {"title": "视角 A", "text": "用一句话描述第一个视角。"},
-          "right": {"title": "视角 B", "text": "用一句话描述第二个视角。"},
+          "left": {
+            "title": "视角 A",
+            "text": "用一句话描述第一个视角。"
+          },
+          "right": {
+            "title": "视角 B",
+            "text": "用一句话描述第二个视角。"
+          },
           "conclusion": "结论：两个视角描述的是同一条约束。"
         }
       },
       {
-        "id": "case",
-        "label": "06 / 条件与反例",
-        "voice": "最后看边界条件与反例：条件收紧时，结论会如何变化。",
+        "id": "table",
+        "label": "06 / 对比表",
+        "voice": "把两者放进同一张表里对比：维度一、维度二、维度三，差别一目了然。",
         "captions": [
-          "最后看边界条件与反例",
-          "条件收紧时，结论会如何变化"
+          "把两者放进同一张表里对比三个维度",
+          "维度一、维度二、维度三一目了然"
         ],
-        "caption_mark": "条件收紧时",
+        "caption_mark": "维度一、维度二",
         "duration_pad": 1.15,
-        "beats": {"cond": "边界条件", "case": "条件收紧"},
-        "sfx": [],
+        "beats": {
+          "table": "同一张表",
+          "note": "差别一目了然"
+        },
+        "sfx": [
+          {
+            "kind": "ding",
+            "at": "0.2",
+            "gain": 0.4
+          }
+        ],
         "layout": {
-          "type": "split",
-          "kicker": "06 · 条件与反例",
-          "formula": "条件收紧 ⇒ 结论变化",
-          "formula_note": "在左侧写下边界条件或反例要点。",
-          "items": [
-            "成立的边界：一句话说明，替换为你的内容。",
-            "失效的情形：一句话说明，替换为你的内容。"
-          ]
+          "type": "table",
+          "kicker": "06 · 对比表",
+          "columns": [
+            "项目",
+            "对象 A",
+            "对象 B"
+          ],
+          "rows": [
+            [
+              "维度一",
+              "占位描述 A",
+              "占位描述 B"
+            ],
+            [
+              "维度二",
+              "占位描述 A",
+              "占位描述 B"
+            ],
+            [
+              "维度三",
+              "占位描述 A",
+              "占位描述 B"
+            ]
+          ],
+          "note": "一句话总结表格想表达的结论。"
         }
       },
       {
@@ -212,13 +323,26 @@
         ],
         "caption_mark": "以及它成立",
         "duration_pad": 1.35,
-        "beats": {"line": "总结一下", "points": "记住核心命题"},
-        "sfx": [{"kind": "ding", "at": "0.2", "gain": 0.5}],
+        "beats": {
+          "line": "总结一下",
+          "points": "记住核心命题"
+        },
+        "sfx": [
+          {
+            "kind": "ding",
+            "at": "0.2",
+            "gain": 0.5
+          }
+        ],
         "layout": {
           "type": "closing",
           "kicker": "收束 · 要点",
           "headline": "一句话记住本期结论",
-          "points": ["要点一", "要点二", "要点三"]
+          "points": [
+            "要点一",
+            "要点二",
+            "要点三"
+          ]
         }
       }
     ]
