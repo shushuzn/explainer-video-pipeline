@@ -5,6 +5,7 @@ import base64
 import json
 import math
 import re
+import sys
 import wave
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -12,6 +13,8 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from placeholders import assert_no_placeholders  # noqa: E402
 
 
 def _script():
@@ -32,6 +35,8 @@ def collect_ids(path):
 
 
 def static_checks():
+    script_obj = _script()
+    assert_no_placeholders("通过 verify 校验或进入交付", script_obj)
     ids = collect_ids(SVG)
     refs = set(re.findall(r"byId\('([^']+)'\)", ANIM.read_text(encoding="utf-8")))
     missing = [ref for ref in refs if ref not in ids]
@@ -43,7 +48,8 @@ def static_checks():
         if (scene["label"], scene["captions"]) != (cfg["label"], cfg["captions"]):
             mismatch.append(scene["id"])
     assert len(timeline["scenes"]) == len(script), "timeline/script scene count differs"
-    layout_types = {"hero", "cards", "split", "list", "bars", "formula", "compare", "table", "closing"}
+    layout_types = {"hero", "cards", "split", "list", "bars", "formula", "compare", "table",
+                    "chain", "layers", "flow", "cycle", "grid", "axis", "closing"}
     for cfg in script:
         lt = (cfg.get("layout") or {}).get("type")
         assert lt in layout_types, f"scene {cfg.get('id')} has invalid layout.type: {lt}; expected one of {sorted(layout_types)}"

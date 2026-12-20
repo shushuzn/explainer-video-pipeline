@@ -17,6 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import codeaudio  # noqa: E402
+from theme import get_theme  # noqa: E402
 
 
 def _slug():
@@ -63,9 +64,11 @@ def build_main():
     OUT = ROOT / "src" / f"{ACT.get('slug') or 'template'}.svg"
 
     W, H = 1920, 1080
-    PAPER, WHITE, INK, INK2, MUTED = "#f4efe3", "#fffdf8", "#1d2635", "#344054", "#6d7684"
-    RULE, RED, BLUE, GOLD, GREEN = "#cfc6b4", "#d34a32", "#2f5fb3", "#b98525", "#2f8573"
-    SOFT_BLUE, SOFT_GOLD, SOFT_RED = "#dbe6f6", "#f5e7c2", "#f5d8cf"
+    TH = get_theme(ACT.get("theme", "paper"))
+    PAPER, WHITE, INK, INK2, MUTED = TH["bg"], TH["card"], TH["ink"], TH["ink2"], TH["muted"]
+    RULE = TH["rule"]
+    RED, BLUE, GOLD, GREEN = TH["accents"]
+    SOFT_BLUE, SOFT_GOLD, SOFT_RED = TH["soft_blue"], TH["soft_gold"], TH["soft_red"]
     ACCENTS = [RED, BLUE, GOLD, GREEN]
 
     def txt(x, y, s, size=26, fill=INK, weight=800, anchor="start", cls="sans", extra=""):
@@ -135,6 +138,89 @@ def build_main():
             out += g(beat=bk, content=f'<g transform="translate({x},{by})">{inner}</g>')
         return out
 
+    def motif(kind, cx, cy):
+        """Generic hero artwork chosen by layout.motif (content-driven, not one fixed image)."""
+        if kind == "chain":
+            n = 5
+            gap = 118
+            r = 42
+            x0 = cx - gap * (n - 1) / 2
+            out = ""
+            for i in range(n - 1):
+                out += line(x0 + i * gap + r, cy - 24, x0 + (i + 1) * gap - r, cy - 24, INK, 3)
+            fills = [SOFT_BLUE, SOFT_GOLD, SOFT_RED, SOFT_BLUE, SOFT_GOLD]
+            for i in range(n):
+                x = x0 + i * gap
+                out += circle(x, cy - 24, r, fills[i % len(fills)], ACCENTS[i % len(ACCENTS)], 2.6)
+                out += circle(x, cy - 24, 9, ACCENTS[i % len(ACCENTS)], ACCENTS[i % len(ACCENTS)], 0)
+            xl, xr, yb = x0 - r, x0 + (n - 1) * gap + r, cy + 62
+            out += line(xl, yb, xr, yb, INK, 2.4)
+            out += line(xl, yb - 16, xl, yb + 16, INK, 2.4)
+            out += line(xr, yb - 16, xr, yb + 16, INK, 2.4)
+            out += txt(cx, yb + 48, "重复单元", 26, INK, 900, "middle")
+            out += txt(xr + 36, yb + 14, "n", 40, RED, 900, "middle", "serif")
+            return out
+        if kind == "grid":
+            cols, rows, cell, gap = 5, 4, 58, 14
+            x0 = cx - (cols * cell + (cols - 1) * gap) / 2
+            y0 = cy - (rows * cell + (rows - 1) * gap) / 2 - 20
+            out = ""
+            for r in range(rows):
+                for c in range(cols):
+                    hi = (r + c) % 3 == 0 or (r == c)
+                    col = ACCENTS[(r + c) % len(ACCENTS)]
+                    out += rect(x0 + c * (cell + gap), y0 + r * (cell + gap), cell, cell, 10,
+                                col if hi else WHITE, col if hi else INK, 1.4)
+            out += txt(cx, y0 + rows * (cell + gap) + 34, "结构矩阵", 24, MUTED, 800, "middle")
+            return out
+        if kind == "wave":
+            out = ""
+            for k, col in enumerate(ACCENTS):
+                pts = []
+                for j in range(0, 61):
+                    x = cx - 300 + j * 10
+                    y = cy - 60 + k * 42 + 54 * math.sin(j / 60 * math.pi * 2 + k * 0.7)
+                    pts.append((x, y))
+                d = "M " + " L ".join(f"{x:.1f} {y:.1f}" for x, y in pts)
+                out += f'<path d="{d}" fill="none" stroke="{col}" stroke-width="4" stroke-linecap="round"/>'
+            out += line(cx - 310, cy + 110, cx + 310, cy + 110, INK, 1.6, dash="6 8")
+            out += txt(cx, cy + 146, "相位与波形", 24, MUTED, 800, "middle")
+            return out
+        if kind == "bars":
+            vals = [0.42, 0.78, 0.55, 0.92, 0.66]
+            bw, gap = 56, 26
+            x0 = cx - (len(vals) * bw + (len(vals) - 1) * gap) / 2
+            base = cy + 120
+            out = line(x0 - 20, base, x0 + len(vals) * bw + (len(vals) - 1) * gap + 20, base, INK, 2)
+            for i, v in enumerate(vals):
+                h = 250 * v
+                out += rect(x0 + i * (bw + gap), base - h, bw, h, 12, ACCENTS[i % len(ACCENTS)], ACCENTS[i % len(ACCENTS)], 0)
+            out += txt(cx, base + 42, "分布与对比", 24, MUTED, 800, "middle")
+            return out
+        if kind == "nodes":
+            import math as _m
+            pts = []
+            for i in range(5):
+                a = -_m.pi / 2 + i * 2 * _m.pi / 5
+                pts.append((cx + 235 * _m.cos(a), cy - 10 + 180 * _m.sin(a)))
+            out = ""
+            for x, y in pts:
+                out += line(cx, cy - 10, x, y, INK, 2.2, dash="5 6")
+            out += circle(cx, cy - 10, 78, "url(#coralSoft)", RED, 2.4)
+            out += txt(cx, cy - 10, "核心", 30, "#fffaf0", 900, "middle")
+            for i, (x, y) in enumerate(pts):
+                out += circle(x, y, 46, WHITE, ACCENTS[i % len(ACCENTS)], 2.4)
+                out += txt(x, y, str(i + 1), 24, ACCENTS[i % len(ACCENTS)], 900, "middle", "mono")
+            out += txt(cx, cy + 220, "关联网络", 24, MUTED, 800, "middle")
+            return out
+        # default orbit
+        c1 = ellipse(cx, cy, 360, 268, "url(#blueSoft)", BLUE, 2.6)
+        c2 = ellipse(cx, cy, 220, 160, "url(#coralSoft)", RED, 2.2)
+        c3 = ellipse(cx, cy, 110, 80, WHITE, INK, 1.6)
+        out = ellipse(cx, cy - 12, 430, 320, "none", GOLD, 2.6, ' stroke-dasharray="12 11"') + c1 + c2 + c3
+        out += txt(cx, cy, "SVG", 44, INK, 950, "middle", "mono")
+        return out
+
     def render_scene(i, sc, vcfg):
         L = vcfg.get("layout", {"type": "cards"})
         typ = L.get("type", "cards")
@@ -150,11 +236,7 @@ def build_main():
                 txt(112, 470, L.get("note", ""), 30, INK2, 700)))
             fh = 130
             s += g(beat=keys[min(1, len(keys) - 1)], content=formula_card(110, 560, 900, fh, L.get("formula", ""), 42, RED))
-            c1 = ellipse(1400, 452, 360, 268, "url(#blueSoft)", BLUE, 2.6)
-            c2 = ellipse(1400, 452, 220, 160, "url(#coralSoft)", RED, 2.2)
-            c3 = ellipse(1400, 452, 110, 80, WHITE, INK, 1.6)
-            deco = ellipse(1400, 440, 430, 320, "none", GOLD, 2.6, ' stroke-dasharray="12 11"') + c1 + c2 + c3
-            deco += txt(1400, 452, "SVG", 44, INK, 950, "middle", "mono")
+            deco = motif(L.get("motif", ACT.get("cover_motif") or "orbit"), 1400, 452)
             deco += txt(1400, 800, _wrap(ACT.get("subtitle", ""), 42)[0], 22, MUTED, 800, "middle")
             s += g(beat=keys[min(1, len(keys) - 1)], content=deco)
             return s
@@ -202,7 +284,7 @@ def build_main():
                 bw = 1120 * val / vmax
                 col = ACCENTS[k % len(ACCENTS)]
                 rows += txt(110, y + 28, it.get("label", ""), 30, INK, 900)
-                rows += rect(360, y, 1120, 56, 16, "#e9e2d4", "none", 0)
+                rows += rect(360, y, 1120, 56, 16, TH["track"], "none", 0)
                 rows += rect(360, y, max(12, bw), 56, 16, col, col, 0)
                 rows += txt(1520, y + 28, f"{val:.2f}", 28, col, 900, cls="mono")
             s += g(beat=keys[0], content=rows)
@@ -270,6 +352,180 @@ def build_main():
                     txt(150, 824, L.get("note", ""), 28, INK, 900)))
             return s
 
+        if typ == "chain":
+            units = L.get("units", [])[:5]
+            if not units:
+                units = ["单元"]
+            n = len(units)
+            uw, gap, uh = 236, 50, 142
+            total = n * uw + (n - 1) * gap
+            if total > 1640:
+                uw = int((1640 - (n - 1) * gap) / n)
+                total = n * uw + (n - 1) * gap
+            x0 = (W - total) / 2
+            y0 = 350
+            s += txt(110, 234, L.get("title", ""), 40, INK, 900)
+            half = max(1, (n + 1) // 2)
+            for k, u in enumerate(units):
+                label = u if isinstance(u, str) else u.get("label", "")
+                sub = "" if isinstance(u, str) else u.get("sub", "")
+                x = x0 + k * (uw + gap)
+                if k < n - 1:
+                    s += line(x + uw, y0 + uh / 2, x + uw + gap, y0 + uh / 2, INK, 3)
+                inner = card(x, y0, uw, uh, WHITE, ACCENTS[k % len(ACCENTS)], rx=22)
+                if sub:
+                    inner += txt(x + uw / 2, y0 + uh / 2 - 18, label, 40, INK, 900, "middle", "serif")
+                    inner += txt(x + uw / 2, y0 + uh / 2 + 30, sub, 22, INK2, 700, "middle")
+                else:
+                    inner += txt(x + uw / 2, y0 + uh / 2, label, 42, INK, 900, "middle", "serif")
+                bk = keys[0] if k < half else keys[min(1, len(keys) - 1)]
+                s += g(beat=bk, content=inner)
+            xl, xr, yb = x0, x0 + total, y0 + uh + 44
+            br = line(xl, yb, xr, yb, INK, 2.4)
+            br += line(xl, yb - 16, xl, yb + 16, INK, 2.4) + line(xr, yb - 16, xr, yb + 16, INK, 2.4)
+            br += txt((xl + xr) / 2, yb + 40, L.get("bracket_label", "链节"), 28, INK, 900, "middle")
+            br += txt(xr + 36, yb + 4, L.get("repeat", "n"), 40, RED, 900, "middle", "serif")
+            s += g(beat=keys[min(1, len(keys) - 1)], content=br)
+            if L.get("note"):
+                s += g(beat=keys[min(1, len(keys) - 1)], content=(
+                    rect(110, 720, 1700, 92, 22, SOFT_GOLD, GOLD, 1.5) +
+                    txt(150, 766, L.get("note", ""), 30, INK, 800)))
+            return s
+
+        if typ == "layers":
+            items = L.get("items", [])[:4]
+            n = max(1, len(items))
+            rh = min(126, int(560 / n))
+            gap = 18
+            for k, it in enumerate(items):
+                x = 110 + k * 38
+                w = 1700 - k * 76
+                y = 220 + k * (rh + gap)
+                title = it if isinstance(it, str) else it.get("title", "")
+                body = "" if isinstance(it, str) else it.get("text", "")
+                col = ACCENTS[k % len(ACCENTS)]
+                inner = rect(x, y, w, rh, 22, WHITE, INK, 1.5, ' filter="url(#paperShadow)"')
+                inner += rect(x, y, 96, rh, 22, col, col, 0)
+                inner += txt(x + 48, y + rh / 2, f"{k + 1:02d}", 28, "#fffaf0", 900, "middle", "mono")
+                inner += txt(x + 128, y + rh * (0.36 if body else 0.5), title, 34, INK, 900)
+                if body:
+                    for j, ln in enumerate(_wrap(body, int((w - 380) / 29))[:1]):
+                        inner += txt(x + 420, y + rh * 0.66, ln, 28, INK2, 700)
+                s += g(beat=keys[min(k, len(keys) - 1)], content=inner)
+            return s
+
+        if typ == "flow":
+            items = L.get("items", [])[:4]
+            n = max(1, len(items))
+            gap = 44
+            cw = int((1700 - gap * (n - 1)) / n)
+            for k, it in enumerate(items):
+                x = 110 + k * (cw + gap)
+                y = 300
+                ch = 360
+                title = it if isinstance(it, str) else it.get("title", "")
+                body = "" if isinstance(it, str) else it.get("text", "")
+                col = ACCENTS[k % len(ACCENTS)]
+                inner = card(x, y, cw, ch, WHITE, col, rx=24)
+                inner += circle(x + 58, y + 68, 32, col, col, 0)
+                inner += txt(x + 58, y + 68, str(k + 1), 28, "#fffaf0", 900, "middle", "mono")
+                for j, ln in enumerate(_wrap(title, max(4, int((cw - 60) / 36)))[:2]):
+                    inner += txt(x + 30, y + 136 + j * 42, ln, 34, INK, 900)
+                for j, ln in enumerate(_wrap(body, max(5, int((cw - 60) / 29)))[:3]):
+                    inner += txt(x + 30, y + 232 + j * 36, ln, 27, INK2, 700)
+                s += g(beat=keys[min(k, len(keys) - 1)], content=inner)
+                if k < n - 1:
+                    s += g(beat=keys[min(k, len(keys) - 1)], content=txt(x + cw + gap / 2, y + ch / 2, "→", 42, MUTED, 800, "middle"))
+            return s
+
+        if typ == "cycle":
+            nodes = L.get("nodes", [])[:4]
+            n = max(1, len(nodes))
+            cx, cy, rx, ry = 960, 520, 550, 210
+            s += ellipse(cx, cy, rx, ry, "none", MUTED, 2, ' stroke-dasharray="8 10" opacity="0.6"')
+            hub = circle(cx, cy, 92, "url(#coralSoft)", RED, 2.4)
+            hub += txt(cx, cy, L.get("center", "核心"), 32, "#fffaf0", 900, "middle")
+            s += g(beat=keys[0], content=hub)
+            for k, nd in enumerate(nodes):
+                ang = -math.pi / 2 + k * 2 * math.pi / n
+                nx, ny = cx + rx * math.cos(ang), cy + ry * math.sin(ang)
+                col = ACCENTS[k % len(ACCENTS)]
+                inner = line(cx, cy, nx, ny, INK, 2.2, dash="5 6")
+                inner += circle(nx, ny, 100, WHITE, col, 3.2)
+                title = nd if isinstance(nd, str) else nd.get("title", "")
+                body = "" if isinstance(nd, str) else nd.get("text", "")
+                lines_t = _wrap(title, 6)[:2]
+                for j, ln in enumerate(lines_t):
+                    inner += txt(nx, ny - (14 if body else 0) + (j - (len(lines_t) - 1) / 2) * 32, ln, 26, INK, 900, "middle")
+                if body:
+                    inner += txt(nx, ny + 38, _wrap(body, 8)[0], 18, INK2, 700, "middle")
+                s += g(beat=keys[min(k, len(keys) - 1)], content=inner)
+            return s
+
+        if typ == "grid":
+            quads = L.get("quadrants", [])[:4]
+            x0, y0, x1, y1, gap = 250, 228, 1670, 780, 26
+            cw = (x1 - x0 - gap) / 2
+            ch = (y1 - y0 - gap) / 2
+            fills = [SOFT_BLUE, SOFT_GOLD, SOFT_RED, WHITE]
+            for k in range(4):
+                q = quads[k] if k < len(quads) else {}
+                title = q if isinstance(q, str) else q.get("title", "")
+                body = "" if isinstance(q, str) else q.get("text", "")
+                r, c = divmod(k, 2)
+                x = x0 + c * (cw + gap)
+                y = y0 + r * (ch + gap)
+                col = ACCENTS[k % len(ACCENTS)]
+                inner = rect(x, y, cw, ch, 22, fills[k % len(fills)], INK, 1.6, ' filter="url(#paperShadow)"')
+                inner += rect(x, y, cw, 14, 7, col, col, 0)
+                inner += txt(x + 30, y + 62, title, 34, INK, 900)
+                for j, ln in enumerate(_wrap(body, int((cw - 60) / 29))[:3]):
+                    inner += txt(x + 30, y + 126 + j * 38, ln, 27, INK2, 700)
+                s += g(beat=keys[min(k, len(keys) - 1)], content=inner)
+            xa = L.get("x_axis")
+            ya = L.get("y_axis")
+            axes = ""
+            if xa:
+                axes += txt(x0, 822, xa[0], 24, MUTED, 800)
+                axes += txt(x1, 822, xa[1], 24, MUTED, 800, "end")
+                axes += line(x0, 804, x1, 804, MUTED, 1.6)
+            if ya:
+                axes += txt(132, y0 + 20, ya[0], 24, MUTED, 800, "start")
+                axes += txt(132, y1 - 20, ya[1], 24, MUTED, 800, "start")
+                axes += line(208, y0, 208, y1, MUTED, 1.6)
+            if axes:
+                s += axes
+            return s
+
+        if typ == "axis":
+            s += txt(110, 230, L.get("title", ""), 40, INK, 900)
+            yl, xl, xr = 520, 260, 1660
+            s += line(xl, yl, xr, yl, INK, 4)
+            s += circle(xl, yl, 10, INK, INK, 0) + circle(xr, yl, 10, INK, INK, 0)
+            s += txt(xl, yl + 66, L.get("left_label", ""), 28, BLUE, 900)
+            s += txt(xr, yl + 66, L.get("right_label", ""), 28, RED, 900, "end")
+            markers = L.get("markers", [])[:4]
+            for k, mk in enumerate(markers):
+                pos = max(0.0, min(1.0, float(mk.get("pos", 0.5)))) if isinstance(mk, dict) else 0.5
+                label = mk.get("label", "") if isinstance(mk, dict) else str(mk)
+                note = mk.get("note", "") if isinstance(mk, dict) else ""
+                x = xl + (xr - xl) * pos
+                col = ACCENTS[k % len(ACCENTS)]
+                inner = line(x, yl - 14, x, 420, col, 2.4, dash="5 6")
+                inner += circle(x, yl, 13, col, col, 0)
+                cw = 300
+                bx = max(xl, min(xr - cw, x - cw / 2))
+                inner += card(bx, 286, cw, 134, WHITE, col, rx=20)
+                inner += txt(bx + 28, 328, label, 28, INK, 900)
+                if note:
+                    inner += txt(bx + 28, 374, _wrap(note, 12)[0], 21, INK2, 700)
+                s += g(beat=keys[min(k, len(keys) - 1)], content=inner)
+            if L.get("note"):
+                s += g(beat=keys[min(len(keys) - 1, len(markers))], content=(
+                    rect(110, 700, 1700, 92, 22, SOFT_GOLD, GOLD, 1.5) +
+                    txt(150, 746, L.get("note", ""), 30, INK, 800)))
+            return s
+
         if typ == "closing":
             s += g(beat=keys[0], content=(
                 txt(960, 330, L.get("headline", ""), 70, INK, 950, "middle", "serif") +
@@ -291,7 +547,7 @@ def build_main():
             return s
 
         # unknown layout -> cards fallback
-        return s + g(beat=keys[0], content=txt(110, 300, "未知 layout.type：请使用 hero/cards/split/list/bars/formula/compare/table/closing", 30, RED, 800))
+        return s + g(beat=keys[0], content=txt(110, 300, "未知 layout.type：请使用 hero/cards/split/list/bars/formula/compare/table/chain/layers/flow/cycle/grid/axis/closing", 30, RED, 800))
 
     parts = []
     parts.append(f'<rect width="{W}" height="{H}" fill="{PAPER}"/>')
@@ -311,18 +567,18 @@ def build_main():
     parts.append(rect(80, 886, 1760, 152, 26, WHITE, INK, 1.4, ' opacity="0.94" filter="url(#paperShadow)" id="captionBarBg"'))
     parts.append(txt(122, 922, "", 18, MUTED, 800, cls="mono", extra=' id="capKicker"'))
     parts.append(txt(960, 970, "", 39, INK, 900, "middle", extra=' id="captionText"'))
-    parts.append(rect(122, 1022, 1676, 8, 4, "#e9e2d4", "none", 0, ' id="progressTrack"'))
+    parts.append(rect(122, 1022, 1676, 8, 4, TH["track"], "none", 0, ' id="progressTrack"'))
     parts.append(rect(122, 1022, 0, 8, 4, RED, "none", 0, ' id="progressBar"'))
     parts.append(txt(1800, 922, "", 18, RED, 900, "end", cls="mono", extra=' id="actNum"'))
     parts.append(txt(1800, 946, "", 16, MUTED, 700, "end", extra=' id="actLabel"'))
 
     defs = f'''<defs>
-<linearGradient id="paperGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f8f3e8"/><stop offset="1" stop-color="#ebe2d0"/></linearGradient>
-<radialGradient id="warmLight" cx="0.82" cy="0.12" r="0.65"><stop offset="0" stop-color="#fff7df" stop-opacity="0.85"/><stop offset="1" stop-color="#fff7df" stop-opacity="0"/></radialGradient>
-<linearGradient id="blueSoft" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d7e4f8"/><stop offset="1" stop-color="#bcd1f1"/></linearGradient>
-<linearGradient id="coralSoft" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e96a50"/><stop offset="1" stop-color="#cc432c"/></linearGradient>
-<pattern id="grid" width="80" height="80" patternUnits="userSpaceOnUse"><path d="M80 0H0V80" fill="none" stroke="#1d2635" stroke-opacity="0.055" stroke-width="1"/></pattern>
-<filter id="paperShadow" x="-20%" y="-25%" width="140%" height="160%"><feDropShadow dx="0" dy="9" stdDeviation="10" flood-color="#2b2116" flood-opacity="0.11"/></filter>
+<linearGradient id="paperGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{TH['bg_top']}"/><stop offset="1" stop-color="{TH['bg_bot']}"/></linearGradient>
+<radialGradient id="warmLight" cx="0.82" cy="0.12" r="0.65"><stop offset="0" stop-color="{TH['glow']}" stop-opacity="{TH['glow_op']}"/><stop offset="1" stop-color="{TH['glow']}" stop-opacity="0"/></radialGradient>
+<linearGradient id="blueSoft" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{TH['blue_from']}"/><stop offset="1" stop-color="{TH['blue_to']}"/></linearGradient>
+<linearGradient id="coralSoft" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{TH['red_from']}"/><stop offset="1" stop-color="{TH['red_to']}"/></linearGradient>
+<pattern id="grid" width="80" height="80" patternUnits="userSpaceOnUse"><path d="M80 0H0V80" fill="none" stroke="{TH['grid']}" stroke-opacity="0.06" stroke-width="1"/></pattern>
+<filter id="paperShadow" x="-20%" y="-25%" width="140%" height="160%"><feDropShadow dx="0" dy="9" stdDeviation="10" flood-color="{TH['shadow']}" flood-opacity="{TH['shadow_op']}"/></filter>
 </defs>'''
 
     css = '''

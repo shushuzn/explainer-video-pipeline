@@ -24,6 +24,7 @@ description: 用纯代码 SVG + CodeAudio 流水线制作任意主题的中文�
 2. 写 `script.json`：
    ```jsonc
    {
+     "placeholder": true,  // 真实主题脚本：替换完所有占位后删除本字段或改为 false
      "activity": { "slug": "template", "title": "...", "subtitle": "...", "intro": "完整简介草稿（可保留结尾统计句，meta 会自动清洗）", "tags": ["..."], "format": "纯代码 SVG 动画", "cover_kicker": "可选封面眉题", "cover_formula": "可选封面公式占位" },
      "video": {
        "fps": 24, "width": 1920, "height": 1080,
@@ -43,24 +44,25 @@ description: 用纯代码 SVG + CodeAudio 流水线制作任意主题的中文�
    - **`scenes` 必须在 `video.scenes` 下**；每个场景 `captions` 两段，第二段用于后半句，`caption_switch` 由词边界自动算。
    - **`beats` 的值、`caption_mark` 必须是 `voice` 的子串**（发音替换后），否则时间线拿不到节拍；`sfx.at` 可用秒偏移或 beats 键名。
    - 旁白公式/符号写成便于 TTS 朗读的中文（如“X 的转置”“V 减一”），英文术语可保留；`pronunciations` 做兜底替换。
-   - `layout.type` 取 9 种通用版式之一：`hero`（kicker/title/formula/note）、`table`（kicker/columns/rows/note）、`cards`（kicker/items[{title,text}]）、`split`（kicker/formula/formula_note/items[]）、`list`（kicker/items[{title,text}]）、`bars`（kicker/title/items[{label,value}]/note）、`formula`（kicker/formula/items[]）、`compare`（kicker/left/right/conclusion）、`closing`（kicker/headline/points[]）。
+   - `layout.type` 取 15 种通用版式之一，**按内容形状选择，不要每期都用同一组图**：`hero`（开场；可配 `motif`: orbit/chain/grid/wave/bars/nodes）、`cards`、`split`、`list`、`bars`、`formula`、`compare`、`table`、`chain`（重复单元/序列）、`layers`（层级/递进）、`flow`（步骤/流程）、`cycle`（闭环/循环）、`grid`（四象限）、`axis`（数轴/连续谱）、`closing`（收束）。字段见 README「场景模板」。
+   - `activity.theme` 选配色（`paper`/`ink`/`blueprint`/`sage`/`sunset`）；`activity.cover_motif`、`cover_kicker`、`cover_formula`、`cover_chips` 控制封面构图，使不同主题的封面与成片画面明显不同。
 
 ## 二、通用美术与动画
 
 1. `tools/visuals.py` 的 `build_main()` 是**通用版式渲染器**：按场景的 `layout.type` 生成画面，所有带 `data-beat="键"` 的元素由 `src/anim.js` 在对应 beat 自动揭示；不需要为某个视频手写 `if (idx === N)` 分支或专属元素 id。
    - 画布 1920×1080，纸色 `#f4efe3`，墨色 `#1d2635`，主色红 `#d34a32` / 蓝 `#2f5fb3` / 金 `#b98525` / 绿 `#2f8573`；
    - 视觉语汇：白底圆角卡片（`paperShadow` + 色条）、公式框（左侧色条 + `serif`）、编号要点、横向条形图、左右双栏对比、流程小卡；底部字幕条、顶栏、进度条由固定 chrome 提供，场景内容限定在 y 120–860；
-   - 需要新画面时，在 `render_scene()` 中新增一种 `layout.type` 渲染器（用 `g(beat=键)` 包裹需要揭示的元素），不要往工具里写死某个主题的文案或公式。
+   - 需要新画面时，在 `render_scene()` 中新增一种 `layout.type` 渲染器（用 `g(beat=键)` 包裹需要揭示的元素）或在 `motif()` 中新增主视觉，不要往工具里写死某个主题的文案或公式；配色统一放 `tools/theme.py`。
 2. `build_voice()` 语音时间线函数通用，直接沿用；主 SVG 文件名取 `activity.slug`（默认 `src/template.svg`）。
 3. `src/anim.js`：只做 `.scene` 切换、`[data-beat]` 揭示、字幕/标签/进度条与 `caption_switch` 切换；不要写死场景数量或具体 beat 名称。
-4. `tools/covers.py`：从 `activity.title` 拆两行主标题，配 `subtitle`、`cover_kicker`/`cover_formula`（可选）与抽象同心椭圆主视觉，输出 `cover_16x9.png`（1920×1080）与 `cover_4x3.png`（1600×1200），`cover.png` 复制 16:9。**只出 PNG，不出 JPG**；两个比例分别调坐标，避免元素重叠。
+4. `tools/covers.py`：从 `activity.title` 拆主标题，配 `subtitle`、`cover_kicker`/`cover_formula`/`cover_chips` 与 `cover_motif`（orbit/chain/grid/wave/bars/nodes）主视觉，使用 `activity.theme` 配色；输出 `cover_16x9.png`（1920×1080）与 `cover_4x3.png`（1600×1200），`cover.png` 复制 16:9。**只出 PNG，不出 JPG**；两个比例分别调坐标，避免元素重叠。
 
 ## 三、换主题时的改动清单
 
 只改 `script.json`（`activity.slug/title/subtitle/intro/tags` 与 `video.scenes` 的旁白、字幕、beats、layout）即可产出新主题：
 - 主 SVG 文件名自动取 `activity.slug`，`tools/pipeline.py`、`tools/checks.py`、`tools/visuals.py` 均已动态读取；
 - `tools/checks.py` 的分段揭示断言是通用的（每个场景取最晚 `data-beat` 元素，校验开场隐藏、到 beat 后显示），无需逐视频改写；
-- 不要为单个视频把主题内容写进 README / Skill / 工具代码；仓库中的 `script.json` 保持模板占位；
+- 不要为单个视频把主题内容写进 README / Skill / 工具代码；仓库中的 `script.json` 保持模板占位并保留顶层 `"placeholder": true`；真实主题脚本必须替换所有占位符、移除 `placeholder` 后才能通过 `verify`；
 - 推送时只 commit/push 到原仓库 `explainer-video-pipeline`，不要另建仓库，也不要在仓库里再嵌套一套工程副本。
 
 ## 四、流水线与交付
@@ -70,7 +72,7 @@ python3 tools/pipeline.py doctor         # 环境自检
 python3 tools/pipeline.py audio          # 并发 TTS（缓存）+ BGM/SFX + BS.1770 -16 LUFS + SRT
 python3 tools/pipeline.py tracks         # 24 kHz hop=384 top-288 q255 CodeAudio 轨道
 python3 tools/pipeline.py svg            # 生成主 SVG（内嵌音轨）
-python3 tools/pipeline.py verify         # static + Chromium DOM + 解码 + SNR≥42 dB 门禁
+python3 tools/pipeline.py verify         # 占位符门禁 + static + Chromium DOM + 解码 + SNR≥42 dB 门禁
 python3 tools/pipeline.py preview        # 每场景 3 帧 -> build/preview/，拼图抽检版式
 python3 tools/pipeline.py covers         # PNG 封面（断言格式与尺寸）
 python3 tools/pipeline.py meta           # 终端直接打印标题与简介（不写文档）
@@ -79,6 +81,7 @@ python3 tools/pipeline.py meta           # 终端直接打印标题与简介（�
 - `render`（无损 PNG 逐帧）约 6–9 分钟、`mp4`（x264 crf16 medium + AAC 192k）约 2–3 分钟：**用后台/nohup 启动并轮询 `build/render.log` 与 `build/frames` 数量**，不要在前台命令里干等；`status` 逐项确认 ok / STALE，改过脚本或 SVG 后按需重跑相关阶段。
 - 交付：视频（`output/final.mp4`）与封面 PNG 用 `<RichMediaCard>` 传绝对路径；字幕等文档才用 `present_files`。标题与简介直接在回复里给出。
 - `build/`、`output/*`、`src/*.svg` 已在 `.gitignore`，成品不入库；**只有用户明确说“推送”才 commit/push**。
+- **占位符门禁**：`script.json` 顶层 `placeholder: true` 或文案中出现 `{{变量}}`、`占位`、`待填/待补/待定/TODO/TBD/FIXME/Placeholder`、`替换为/成你的内容`、`示例标题/文案/内容/描述/数据`、`模板场景/标题/文案/内容`、`这里是…模板/占位/示例` 时，`verify / render / mp4 / covers / meta / all` 会 `blocked`（退出码 2），`status` 显示 `BLOCKED`。**有占位符时禁止说视频制作完成或已交付**；必须替换全部占位内容并移除/关闭 `placeholder` 后再校验和交付。`preview` 仅用于草稿抽检，不能视为成品。
 
 ## 五、硬性规则与质量红线
 
@@ -86,7 +89,7 @@ python3 tools/pipeline.py meta           # 终端直接打印标题与简介（�
 - 封面/图片类交付物默认 PNG，保留无损，标题简介标注 PNG 尺寸。
 - 视频与源 SVG 中**不得出现参考开源项目名（如 qwen）**，仅 README 可提；不要把“视频生成模型”当卖点。
 - 配音固定走现有 `edge-tts` 女声 + CodeAudio 内嵌链路；用户没明说时不要引入别的 TTS/音频方案。
-- 改标题/简介不必重渲染；改旁白、字幕、节拍或美术必须重跑对应阶段并让 `verify` 通过、`status` 全 ok。
+- 改标题/简介不必重渲染；改旁白、字幕、节拍或美术必须重跑对应阶段并让 `verify` 通过、`status` 全 ok。交付前先确认 `status` 的占位符门禁为 ok（非 BLOCKED）。
 
 ## 六、常见坑
 

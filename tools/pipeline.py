@@ -34,6 +34,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+from placeholders import PlaceholderError, assert_no_placeholders, find_placeholders  # noqa: E402
+
 BUILD = ROOT / "build"
 SRC = ROOT / "src"
 OUT = ROOT / "output"
@@ -268,6 +270,7 @@ def frames_current():
 
 
 def stage_render(jobs=DEFAULT_JOBS, force=False, only_scenes=None):
+    assert_no_placeholders("开始逐帧渲染")
     t0 = time.time()
     total = total_frames()
     FRAMES.mkdir(parents=True, exist_ok=True)
@@ -353,6 +356,7 @@ def _mp4_current(dst, tl):
 
 
 def stage_mp4(force=False):
+    assert_no_placeholders("合成最终视频")
     t0 = time.time()
     tl = timeline()
     fps = tl["fps"]
@@ -406,6 +410,7 @@ def stage_mp4(force=False):
 
 
 def stage_covers(force=False):
+    assert_no_placeholders("生成交付封面")
     from PIL import Image
     t0 = time.time()
     import covers
@@ -457,6 +462,7 @@ def intro_for_publish(act):
 
 def stage_meta(force=False):
     """Print the title & intro straight from script.json to the terminal (no document is written)."""
+    assert_no_placeholders("打印发布标题与简介")
     t0 = time.time()
     script = json.loads((ROOT / "script.json").read_text(encoding="utf-8"))
     act = script.get("activity", {})
@@ -639,6 +645,12 @@ def stage_status():
     rows = []
     script = ROOT / "script.json"
     rows.append(("script.json", "ok", f"{script.stat().st_size} B"))
+    script_obj = json.loads(script.read_text(encoding="utf-8"))
+    ph_hits = find_placeholders(script_obj)
+    if ph_hits:
+        rows.append(("script.json 占位符", "BLOCKED", f"{len(ph_hits)} 处，禁止宣称制作完成（详见 tools/placeholders.py）"))
+    else:
+        rows.append(("script.json 占位符", "ok", "0 处"))
     have_tl = TIMELINE.exists()
     tl = timeline() if have_tl else None
     if have_tl:
@@ -665,10 +677,14 @@ def stage_status():
         rows.append(("build/frames", "ok" if ok else "STALE", why))
         dst = OUT / "final.mp4"
         ok, why = _mp4_current(dst, tl)
-        rows.append(("output/final.mp4", "ok" if ok else "STALE", f"{why}, {sz(dst)}" if dst.exists() else why))
+        if ph_hits:
+            rows.append(("output/final.mp4", "BLOCKED", "脚本仍有占位符，禁止作为成品交付"))
+        else:
+            rows.append(("output/final.mp4", "ok" if ok else "STALE", f"{why}, {sz(dst)}" if dst.exists() else why))
         for name in ("cover_16x9.png", "cover_4x3.png"):
             pth = OUT / name
-            rows.append((f"output/{name}", "ok" if pth.exists() else "MISSING", sz(pth) if pth.exists() else "-"))
+            state = "BLOCKED" if ph_hits else ("ok" if pth.exists() else "MISSING")
+            rows.append((f"output/{name}", state, "占位脚本禁止交付" if ph_hits else (sz(pth) if pth.exists() else "-")))
         act = json.loads((ROOT / "script.json").read_text(encoding="utf-8")).get("activity", {})
         raw = (act.get("intro") or "").strip()
         eff = intro_for_publish(act)
@@ -680,14 +696,21 @@ def stage_status():
         rows.append(("src/voice_test.svg", "ok" if vt.exists() else "optional", sz(vt) if vt.exists() else "use svg --with-voice-test"))
     for name, state, detail in rows:
         print(f"  {name:24s} {state:9s} {detail}")
+    if ph_hits:
+        print("\n  交付门禁：BLOCKED — script.json 仍有占位符，禁止说视频制作完成；请先替换全部占位内容并移除 placeholder=true。")
+    else:
+        print("\n  交付门禁：ok — 未检测到占位符，可通过 verify 后交付。")
     if REPORT.exists():
         rep = json.loads(REPORT.read_text(encoding="utf-8"))
         print("\n== last stage runs ==")
+        if ph_hits:
+            print("  (历史记录：当前 script.json 处于 BLOCKED，以上结果不代表当前脚本可交付)")
         for name, info in rep.get("stages", {}).items():
             print(f"  {name:8s} {str(info.get('status')):12s} {info.get('seconds', '')}s")
 
 
 def stage_all(args):
+    assert_no_placeholders("运行全流程")
     t0 = time.time()
     stage_audio(force=args.force)
     stage_tracks(force=args.force)
@@ -734,27 +757,31 @@ def main():
     if args.stage == "_worker":
         _render_worker(args.start, total_frames() if args.end < 0 else args.end, args.force)
         return
-    if args.stage == "all":
-        stage_all(args)
-        return
-    if args.stage == "verify" and args.no_browser:
-        args.level = "static"
-    only = [int(x) for x in args.only_scenes.split(",") if x.strip() != ""] if args.only_scenes else None
-    fn = {
-        "audio": lambda: stage_audio(force=args.force),
-        "tracks": lambda: stage_tracks(force=args.force),
-        "svg": lambda: stage_svg(force=args.force, with_voice_test=args.with_voice_test),
-        "verify": lambda: stage_verify(level=args.level),
-        "render": lambda: stage_render(jobs=args.jobs, force=args.force, only_scenes=only),
-        "mp4": lambda: stage_mp4(force=args.force),
-        "covers": lambda: stage_covers(force=args.force),
-        "meta": lambda: stage_meta(force=args.force),
-        "preview": lambda: stage_preview(force=args.force),
-        "doctor": lambda: stage_doctor(),
-        "sample": lambda: stage_sample(args),
-        "status": lambda: stage_status(),
-    }[args.stage]
-    fn()
+    try:
+        if args.stage == "all":
+            stage_all(args)
+            return
+        if args.stage == "verify" and args.no_browser:
+            args.level = "static"
+        only = [int(x) for x in args.only_scenes.split(",") if x.strip() != ""] if args.only_scenes else None
+        fn = {
+            "audio": lambda: stage_audio(force=args.force),
+            "tracks": lambda: stage_tracks(force=args.force),
+            "svg": lambda: stage_svg(force=args.force, with_voice_test=args.with_voice_test),
+            "verify": lambda: stage_verify(level=args.level),
+            "render": lambda: stage_render(jobs=args.jobs, force=args.force, only_scenes=only),
+            "mp4": lambda: stage_mp4(force=args.force),
+            "covers": lambda: stage_covers(force=args.force),
+            "meta": lambda: stage_meta(force=args.force),
+            "preview": lambda: stage_preview(force=args.force),
+            "doctor": lambda: stage_doctor(),
+            "sample": lambda: stage_sample(args),
+            "status": lambda: stage_status(),
+        }[args.stage]
+        fn()
+    except PlaceholderError as exc:
+        log(args.stage, "blocked", reason=str(exc))
+        raise SystemExit(2)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,9 @@
 
 纯代码讲解视频制作流水线：`script.json` 写清旁白、字幕、节拍与场景版式 → edge-tts 女声合成旁白与词边界 → 暖纸面 SVG 动画按节拍分段揭示 → 混音按 CodeAudio 格式（`<cosine>` + `<band>`）编码进 SVG → SVG 内嵌解码器还原 PCM → 逐帧渲染并合成 MP4，同时导出字幕与 PNG 封面。
 
-仓库自带的 `script.json` 只是一份**纯模板占位脚本**（9 个场景，全部是“占位”文案），不含任何具体视频内容；所有画面都由通用版式渲染器按 `layout.type` 生成，换主题只需替换 `script.json`，不必改工具代码。
+仓库自带的 `script.json` 只是一份**纯模板占位脚本**（顶层 `"placeholder": true`，15 个场景，覆盖全部 15 种版式，全部是“占位”文案），不含任何具体视频内容；所有画面由通用版式渲染器按 `layout.type`、`layout.motif` 与 `activity.theme` 生成，按内容选择不同构图、配色与封面主视觉，换主题只需替换 `script.json`，不必改工具代码。
+
+> **占位符门禁**：只要脚本仍有 `placeholder: true`、`{{变量}}`、`占位`、`待填/TODO/TBD`、`替换为你的内容`、`示例标题/文案` 等占位符，`verify / render / mp4 / covers / meta / all` 会直接 `blocked`（退出码 2），`status` 显示 `BLOCKED`，禁止宣称视频制作完成。替换全部占位内容并移除（或改为 `false`）顶层 `placeholder` 后才可通过校验与交付。
 
 ## 快速开始
 
@@ -11,7 +13,7 @@ pip install -r requirements.txt
 python3 tools/pipeline.py doctor      # 环境自检
 python3 tools/pipeline.py all         # audio -> tracks -> svg -> verify -> render -> mp4 -> covers -> meta
 python3 tools/pipeline.py preview     # 每场景 3 帧预览图 -> build/preview/
-python3 tools/pipeline.py status      # 产物新鲜度与上次各阶段耗时
+python3 tools/pipeline.py status      # 产物新鲜度、占位符门禁与上次各阶段耗时
 ```
 
 已完成阶段自动跳过，`--force` 忽略缓存；渲染默认按 CPU 核数并行并输出进度/ETA；`--only-scenes 2,3` 只渲指定场景；`--with-voice-test` 额外生成语音测试页并跑 full 级校验。各阶段耗时写入 `build/stage_report.json`。
@@ -32,12 +34,12 @@ python3 tools/pipeline.py verify --level full     # 再加语音测试页播放/
 | --- | --- | --- |
 | `audio` | 女声 TTS（`zh-CN-XiaoxiaoNeural`，并发+缓存）+ 词边界 + 原创配乐/音效 + BS.1770 响度归一 + 字幕 | `build/timeline.json`、`build/mix.wav`、`output/subtitles.srt` |
 | `tracks` | 把混音按场景数编码为 CodeAudio 轨道（24 kHz、hop 384、top-288、qmax 255） | `build/tracks/track_*.xml`、`index.json` |
-| `svg` | 生成自包含动画 SVG（暖纸面风格：卡片、公式块、条形账本、底部字幕条） | 主 SVG（`src/<topic>.svg`）、可选 `src/voice_test.svg` |
-| `verify` | 静态 / Chromium DOM / 分段揭示 / 解码 / SNR ≥ 42 dB | `build/svg_audio.wav` |
+| `svg` | 按主题与 `layout.type` 生成自包含动画 SVG（15 种版式 + 6 种主视觉 + 5 套主题） | 主 SVG（`src/<slug>.svg`）、可选 `src/voice_test.svg` |
+| `verify` | 占位符门禁 + 静态 / Chromium DOM / 分段揭示 / 解码 / SNR ≥ 42 dB | `build/svg_audio.wav` |
 | `render` | 无损 PNG 逐帧截图（断点续渲、`.stamp.json` 判定失效） | `build/frames/frame_%05d.png` |
-| `mp4` | PNG 帧 + SVG 解码音轨 → x264 crf 16 / medium、BT.709、AAC 192k，ffprobe 断言 | `output/final.mp4` |
-| `covers` | 16:9 与 4:3 封面 SVG → PNG，断言 PNG 格式与尺寸 | `output/cover_16x9.png`（1920×1080）、`output/cover_4x3.png`（1600×1200）、`output/cover.png` |
-| `meta` | 读取 `activity.title/subtitle/intro`，自动剥离简介末尾的流水线元信息句后直接打印（不写文档） | 终端输出 |
+| `mp4` | 占位符门禁 → PNG 帧 + SVG 解码音轨 → x264 crf 16 / medium、BT.709、AAC 192k，ffprobe 断言 | `output/final.mp4` |
+| `covers` | 占位符门禁 → 16:9 与 4:3 封面 SVG → PNG，断言 PNG 格式与尺寸 | `output/cover_16x9.png`（1920×1080）、`output/cover_4x3.png`（1600×1200）、`output/cover.png` |
+| `meta` | 占位符门禁 → 读取 `activity.title/subtitle/intro`，自动剥离简介末尾的流水线元信息句后直接打印（不写文档） | 终端输出 |
 
 成片音轨链路固定为：**主 SVG 内嵌 CodeAudio 轨道 → `build/svg_audio.wav` → FFmpeg 封装 MP4**。
 
@@ -50,21 +52,45 @@ python3 tools/pipeline.py verify --level full     # 再加语音测试页播放/
 
 ## 场景模板（script.json 结构）
 
-每个场景是 `video.scenes` 里的一项，`layout.type` 从 9 种通用版式中选一种，`layout` 里的文字全部是占位符：
+每个场景是 `video.scenes` 里的一项，`layout.type` 从 15 种通用版式中选一种，按内容自由组合；`layout` 里的文字全部是占位符：
 
-| `layout.type` | 模板位 | 作用 | 画面模板 |
-| --- | --- | --- | --- |
-| `hero` | 开场 | 用问题或结论定调 | 左：kicker + 大标题 + 公式卡 + 说明；右：抽象同心椭圆主视觉 |
-| `cards` | 前置知识 | 补齐 2–3 块必要概念 | 2–3 张并列卡片，各自按 beat 揭示 |
-| `split` | 定义 / 条件与反例 | 左侧公式卡，右侧 1–2 条要点 | 左公式卡 + 右编号要点 |
-| `list` | 关键性质 | 3 条并列结论 | 3 行编号卡片列表 |
-| `bars` | 可视化 | 用条形对比展示分量与总量 | 横向条形账本 + 结论条 |
-| `formula` | 量化与界 | 公式 + 2–3 条条件 | 居中大公式卡 + 编号条件 |
-| `compare` | 对比与统一 | 两个视角的对照与结论 | 左右双栏 + 底部结论条 |
-| `table` | 对比表 | 多维度并列对比 | 表头 + 交替底色行 + 结论条 |
-| `closing` | 收束 | 一句话总结 + 要点回扣 | 大字标题 + 要点流程卡 + 徽章 |
+| `layout.type` | 适用内容 | 画面模板 |
+| --- | --- | --- |
+| `hero` | 开场定调 | 左：kicker + 大标题 + 公式卡 + 说明；右：按 `layout.motif` 选主视觉（`orbit` / `chain` / `grid` / `wave` / `bars` / `nodes`） |
+| `cards` | 并列概念 | 2–3 张并列卡片，各自按 beat 揭示 |
+| `split` | 定义 / 条件 / 反例 | 左公式卡 + 右编号要点 |
+| `list` | 并列性质 / 判断步骤 | 3 行编号卡片列表 |
+| `bars` | 分量对比 / 分布 | 横向条形账本 + 结论条 |
+| `formula` | 公式与条件 | 居中大公式卡 + 编号条件 |
+| `compare` | 两个视角对照 | 左右双栏 + 底部结论条 |
+| `table` | 多维度对比 | 表头 + 交替底色行 + 结论条 |
+| `chain` | 重复单元 / 序列 | 单元卡片成链 + 连接线 + 方括号与重复次数 n |
+| `layers` | 层级 / 递进结构 | 逐层缩进的阶梯色带 |
+| `flow` | 步骤 / 流程 | 带编号与箭头的横向流程卡 |
+| `cycle` | 循环 / 闭环 | 中心圆 + 环形分布节点与连线 |
+| `grid` | 2×2 分类 / 矩阵 | 四象限色块 + 可选坐标轴标签 |
+| `axis` | 连续谱 / 两端对比 | 数轴 + 标记点 + 悬浮说明卡 |
+| `closing` | 收束 | 大字标题 + 要点流程卡 + 徽章 |
 
-场景通用字段：`id, label, voice, captions[2], caption_mark, duration_pad, beats{键: 旁白子串}, sfx[{kind, at, gain}], layout{type, kicker, ...}`。`beats` 的值与 `caption_mark` 必须是 `voice` 的子串；`layout` 中每个 `data-beat` 元素在 `src/anim.js` 里按同名 beat 自动揭示，无需写任何场景专属动画代码。各版式字段：`hero`（kicker/title/formula/note）、`table`（kicker/columns/rows/note）、`cards`（kicker/items[{title,text}]）、`split`（kicker/formula/formula_note/items[]）、`list`（kicker/items[{title,text}]）、`bars`（kicker/title/items[{label,value}]/note）、`formula`（kicker/formula/items[]）、`compare`（kicker/left/right/conclusion）、`closing`（kicker/headline/points[]）。
+场景通用字段：`id, label, voice, captions[2], caption_mark, duration_pad, beats{键: 旁白子串}, sfx[{kind, at, gain}], layout{type, kicker, ...}`。`beats` 的值与 `caption_mark` 必须是 `voice` 的子串；`layout` 中每个 `data-beat` 元素在 `src/anim.js` 里按同名 beat 自动揭示，无需写场景专属动画代码。各版式字段：
+- `hero`：kicker / title / formula / note / motif
+- `cards`、`list`：kicker / items[{title,text}]
+- `split`：kicker / formula / formula_note / items[]
+- `bars`：kicker / title / items[{label,value}] / note
+- `formula`：kicker / formula / items[]
+- `compare`：kicker / left{title,text} / right{title,text} / conclusion
+- `table`：kicker / columns[] / rows[][] / note
+- `chain`：kicker / title / units[{label,sub} 或字符串] / bracket_label / repeat / note
+- `layers`：kicker / items[{title,text}]
+- `flow`：kicker / items[{title,text}]
+- `cycle`：kicker / center / nodes[{title,text}]
+- `grid`：kicker / quadrants[{title,text}] / x_axis[左,右] / y_axis[上,下]
+- `axis`：kicker / title / left_label / right_label / markers[{label,pos,note}] / note
+- `closing`：kicker / headline / points[]
+
+### 主题与封面主视觉
+
+`activity.theme` 选配色：`paper`（默认暖纸）、`ink`（深墨）、`blueprint`（蓝图）、`sage`（青绿）、`sunset`（暖霞）；同一套版式在不同主题下背景、卡片、强调色与网格都会变化。`activity.cover_motif` 选封面主视觉（`orbit` / `chain` / `grid` / `wave` / `bars` / `nodes`，缺省时取首个 hero 场景的 `layout.motif`），`cover_kicker`、`cover_formula`、`cover_chips[]` 控制封面眉题、公式卡与底部标签；不同内容可得到完全不同的封面构图。
 
 ## 目录
 
@@ -76,6 +102,7 @@ explainer-video-pipeline/
 │   ├── audio.py           # 阶段 audio：TTS + 响度 + 配乐音效 + 时间线 + SRT
 │   ├── codeaudio.py       # 阶段 tracks：CodeAudio 编码器与轨道库
 │   ├── visuals.py         # 阶段 svg：按 layout.type 通用渲染主 SVG + 语音测试页
+│   ├── placeholders.py    # 占位符门禁：扫描模板占位并阻断 verify/交付阶段
 │   ├── checks.py          # 阶段 verify：静态/DOM/分段揭示校验 + 音频解码
 │   └── covers.py          # 阶段 covers：16:9 / 4:3 PNG 封面
 ├── src/
@@ -91,7 +118,8 @@ explainer-video-pipeline/
 
 ## 校验内容
 
-- **static**：SVG 轨道数 = 场景数、无外链音频、时间线与 `script.json` 场景/字幕一致、`anim.js` 引用的元素 ID 齐全、SVG 轨道均为内嵌、简介剥离规则自检。
+- **占位符门禁**：`tools/placeholders.py` 统一扫描用户可见文案与顶层 `placeholder` 标记；`verify` 与所有交付阶段（`render/mp4/covers/meta/all`）在发现占位符时立即阻断，`status` 将脚本和成品标为 `BLOCKED`。
+- **static**：占位符门禁、SVG 轨道数 = 场景数、无外链音频、时间线与 `script.json` 场景/字幕一致、`anim.js` 引用的元素 ID 齐全、SVG 轨道均为内嵌、简介剥离规则自检。
 - **default**：在 static 基础上跑 Chromium 主 SVG DOM 断言（逐场景 active、字幕切换、标签、每个场景 `data-beat` 元素按 beat 延迟揭示），解码音轨并断言时长一致、相对原始混音 SNR ≥ 42 dB。
 - **full**：再加语音测试页的解码/播放/暂停/重播断言（需先 `svg --with-voice-test`）。
 - **mp4 / covers**：产出后用 ffprobe / Pillow 断言规格，不合规直接失败。
