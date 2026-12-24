@@ -155,3 +155,7 @@ explainer-video-pipeline/
 
 - 渲染依赖 Chromium（`/usr/local/bin/chromium`）与 Noto CJK 字体；主 SVG 文件名取 `activity.slug`（默认 `template`）。换主题只需替换 `script.json` 的 `activity` 与 `scenes`（含 `layout`），可选扩展 `tools/visuals.py` 新增版式渲染器（详见 `skills/explainer-video-pipeline/SKILL.md`）。
 - 仓库只保存源码与脚本；`build/`、`src/*.svg`、`output/` 下的生成物均已列入 `.gitignore`，不入库。本地跑测试：`pip install -r requirements-dev.txt && pytest -q`。
+
+## License
+
+MITNC-1.1 — see [LICENSE](LICENSE).
