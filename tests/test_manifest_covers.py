@@ -79,3 +79,66 @@ def test_fit_refuses_to_silently_truncate_long_copy():
     assert _fit("短文案", 8, 1, "demo") == ["短文案"]
     with pytest.raises(ValueError, match="超出版式上限"):
         _fit("一二三四五六七八九十一二三四五六七八九十", 6, 2, "demo")
+
+
+def test_cover_long_copy_is_wrapped_not_truncated():
+    import xml.etree.ElementTree as ET
+    act = {
+        "title": "封面自动折行测试标题" * 4,
+        "subtitle": "完整显示全部副标题文字" * 5,
+        "cover_kicker": "长眉题测试" * 3,
+        "cover_formula": "完整公式说明" * 4,
+        "cover_chips": ["长标签一号测试", "长标签二号测试", "长标签三号测试"],
+        "cover_motif": "nodes",
+        "theme": "sunset",
+    }
+    svg = covers.CoverRenderer("sunset").cover_svg("16x9", 1920, 1080, act)
+    root = ET.fromstring(f'<svg xmlns="http://www.w3.org/2000/svg">{svg}</svg>')
+    text = "".join(el.text or "" for el in root.iter("{http://www.w3.org/2000/svg}text"))
+    assert act["title"] in text
+    assert act["subtitle"] in text
+    assert act["cover_formula"] in text
+    for chip in act["cover_chips"]:
+        assert chip in text
+
+
+def test_stage_extra_projections_split_invalidation():
+    import copy
+    import pipeline
+
+    base = json.loads((pipeline.ROOT / "script.json").read_text(encoding="utf-8"))
+    base["placeholder"] = False
+    intro = copy.deepcopy(base)
+    intro["activity"]["intro"] += "追加内容"
+    for stage in ("audio", "svg", "covers", "mp4"):
+        assert pipeline.stage_extra(stage, base) == pipeline.stage_extra(stage, intro), stage
+
+    title = copy.deepcopy(base)
+    title["activity"]["title"] += "（改）"
+    assert pipeline.stage_extra("audio", base) == pipeline.stage_extra("audio", title)
+    for stage in ("svg", "covers", "mp4"):
+        assert pipeline.stage_extra(stage, base) != pipeline.stage_extra(stage, title), stage
+
+    voice = copy.deepcopy(base)
+    voice["video"]["scenes"][0]["voice"] += "补充"
+    for stage in ("audio", "svg"):
+        assert pipeline.stage_extra(stage, base) != pipeline.stage_extra(stage, voice), stage
+    assert pipeline.stage_extra("covers", base) == pipeline.stage_extra("covers", voice)
+
+    layout = copy.deepcopy(base)
+    layout["video"]["scenes"][0]["layout"]["title"] += "补充"
+    assert pipeline.stage_extra("audio", base) == pipeline.stage_extra("audio", layout)
+    assert pipeline.stage_extra("covers", base) == pipeline.stage_extra("covers", layout)
+    assert pipeline.stage_extra("svg", base) != pipeline.stage_extra("svg", layout)
+
+
+def test_clamp_jobs_respects_memory_and_cap(monkeypatch):
+    import pipeline
+
+    monkeypatch.setattr(pipeline.os, "cpu_count", lambda: 16)
+    monkeypatch.setattr(pipeline, "available_memory_mb", lambda: 1000)
+    assert pipeline.clamp_jobs(8) == 1
+    monkeypatch.setattr(pipeline, "available_memory_mb", lambda: 3600)
+    assert pipeline.clamp_jobs(8) == 3
+    monkeypatch.setattr(pipeline, "available_memory_mb", lambda: 999999)
+    assert pipeline.clamp_jobs(8) == 4

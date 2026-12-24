@@ -107,7 +107,7 @@ def build_main():
         return (rect(x, y - 12, 8, 24, 3, color, color, 0) +
                 txt(x + 22, y, text, size, color, 900, extra=' letter-spacing="2"'))
 
-    def bullets(x, y, w, items, beat_keys, accent=BLUE, line_h=150, gap=26, size=29):
+    def bullets(x, y, w, items, beat_keys, accent=BLUE, line_h=150, gap=26, size=29, where="scene"):
         out = ""
         for i, item in enumerate(items):
             title = item if isinstance(item, str) else item.get("title", "")
@@ -118,10 +118,10 @@ def build_main():
             inner += txt(52, 31, f"{i + 1:02d}", 22, accent, 900, "middle", "mono")
             if body:
                 inner += txt(108, 32, title, size + 3, INK, 900)
-                for k, ln in enumerate(_fit(body, int((w - 150) / (size * 0.95)), 2, f"bullets[{i}].text")):
+                for k, ln in enumerate(_fit(body, int((w - 150) / (size * 0.95)), 2, f"{where}.bullets[{i}].text")):
                     inner += txt(108, 76 + k * 36, ln, size - 3, INK2, 700)
             else:
-                for k, ln in enumerate(_fit(title, int((w - 150) / (size * 0.95)), 2, f"bullets[{i}].title")):
+                for k, ln in enumerate(_fit(title, int((w - 150) / (size * 0.95)), 2, f"{where}.bullets[{i}].title")):
                     inner += txt(108, 40 + k * 38, ln, size, INK, 800)
             out += g(beat=bk, content=f'<g transform="translate({x},{by})">{inner}</g>')
         return out
@@ -259,11 +259,11 @@ def build_main():
             for j, ln in enumerate(_fit(L.get("formula_note", ""), 24, 3, "split.formula_note")):
                 body += txt(160, 600 + j * 42, ln, 28, INK2, 700)
             s += g(beat=left_bk, content=body)
-            s += g(beat=right_bk, content=bullets(950, 250, 850, L.get("items", []), [right_bk], accent, line_h=190, gap=30, size=31))
+            s += g(beat=right_bk, content=bullets(950, 250, 850, L.get("items", []), [right_bk], accent, line_h=190, gap=30, size=31, where=str(sc.get("id", "split"))))
             return s
 
         if typ == "list":
-            s += bullets(110, 248, 1700, L.get("items", []), [keys[min(k, len(keys) - 1)] for k in range(len(L.get("items", [])))], accent, line_h=158, gap=26, size=32)
+            s += bullets(110, 248, 1700, L.get("items", []), [keys[min(k, len(keys) - 1)] for k in range(len(L.get("items", [])))], accent, line_h=158, gap=26, size=32, where=str(sc.get("id", "list")))
             return s
 
         if typ == "bars":

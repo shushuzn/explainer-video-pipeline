@@ -152,23 +152,55 @@ class CoverRenderer:
         out += self.txt(cx, cy - 8, "SVG", 60 * sc, self.INK, 950, "middle", "mono")
         return out
 
-    def cover_svg(self, variant, w, h, act):
-        title = act.get("title", "")
-        subtitle = act.get("subtitle", "")
-        kicker = act.get("cover_kicker", "EXPLAINER VIDEO · 讲解视频")
-        motif = act.get("cover_motif") or "orbit"
+    @staticmethod
+    def _fit_lines(text, base_size, max_width, max_lines, min_size, where):
+        """Shrink font + wrap until copy fits the given width/line budget; fail loudly if impossible."""
+        text = str(text or "")
+        if not text:
+            return [], base_size
+        scales = [1.0, 0.93, 0.86, 0.79, 0.72, 0.65, 0.58, 0.51, 0.45, 0.40]
+        last_n = 0
+        for scale in scales:
+            size = max(min_size, int(round(base_size * scale)))
+            limit = max(4, int(max_width / (size * 0.95)))
+            lines = wrap_text(text, limit)
+            last_n = len(lines)
+            if len(lines) <= max_lines:
+                return lines, size
+        raise ValueError(
+            f"封面 {where} 过长：最小字号 {min_size}px 下仍需 {last_n} 行（上限 {max_lines} 行），请精简文案"
+        )
+
+    def _fit_title(self, title, small):
         if "：" in title:
             t1, t2 = title.split("：", 1)
         elif ":" in title:
             t1, t2 = title.split(":", 1)
         else:
-            lines = wrap_text(title, 10)
-            t1, t2 = (lines[0], " ".join(lines[1:])) if len(lines) > 1 else (title, "")
+            t1, t2 = title, ""
+        # Left column stays clear of motif node labels (nodes motif leftmost label ~x 1007/1207).
+        max_w = 860 if small else 1000
+        b1, b2 = (88, 64) if small else (104, 76)
+        scales = [1.0, 0.93, 0.86, 0.79, 0.72, 0.65, 0.58, 0.51, 0.45, 0.40]
+        last_n = 0
+        for scale in scales:
+            s1, s2 = max(40, int(round(b1 * scale))), max(30, int(round(b2 * scale)))
+            l1 = wrap_text(t1, max(4, int(max_w / (s1 * 0.95)))) if t1 else []
+            l2 = wrap_text(t2, max(4, int(max_w / (s2 * 0.95)))) if t2 else []
+            last_n = len(l1) + len(l2)
+            if len(l1) <= 4 and last_n <= 4:
+                return l1, l2, s1, s2
+        raise ValueError(
+            f"封面标题过长：最小字号下仍需 {last_n} 行（上限 4 行），请精简 activity.title"
+        )
+
+    def cover_svg(self, variant, w, h, act):
+        title = str(act.get("title", "") or "")
+        subtitle = str(act.get("subtitle", "") or "")
+        kicker = str(act.get("cover_kicker") or "EXPLAINER VIDEO · 讲解视频")
+        motif = act.get("cover_motif") or "orbit"
         small = variant == "4x3"
         lx = 90 if small else 112
-        tsize1 = 88 if small else 104
-        tsize2 = 64 if small else 76
-        lim1, lim2 = (11, 12) if small else (13, 15)
         s = self.rect(0, 0, w, h, 0, "url(#paperGrad)", "none", 0)
         s += f'<rect width="{w}" height="{h}" fill="url(#warmLight)"/>'
         s += f'<rect width="{w}" height="{h}" fill="url(#coolLight)"/>'
@@ -179,22 +211,46 @@ class CoverRenderer:
         s += self.txt(w - 64, 57, f"COVER {variant.upper()}", 14, self.MUTED, 700, "end", "mono", extra=' letter-spacing="1.2"')
         s += self.line(64, 92, w - 64, 92, self.INK, 1.5, ' opacity="0.35"')
 
-        s += self.txt(lx, 180 if small else 182, kicker, 23, self.RED, 900, extra=' letter-spacing="2.5"')
-        for i, ln in enumerate(wrap_text(t1, lim1)):
-            s += self.txt(lx, (286 + i * 88) if small else (296 + i * 104), ln, tsize1, self.INK, 950, cls="serif")
-        ty = (286 + len(wrap_text(t1, lim1)) * 88) if small else (296 + len(wrap_text(t1, lim1)) * 104)
-        if t2:
-            for i, ln in enumerate(wrap_text(t2, lim2)):
-                s += self.txt(lx, ty + i * 84, ln, tsize2, self.RED, 950, cls="serif")
-            ty += len(wrap_text(t2, lim2)) * 84
-        s += self.txt(lx, ty + 24, wrap_text(subtitle, 30 if small else 42)[0], 24 if small else 28, self.INK2, 700)
+        # Kicker auto-shrinks for long subtitles (max 40 chars in schema).
+        kicker_size = max(15, min(23, int((w - lx - 80) / max(1, len(kicker)) / 0.95)))
+        s += self.txt(lx, 180 if small else 182, kicker, kicker_size, self.RED, 900, extra=' letter-spacing="2.5"')
 
-        fx, fy, fw, fh = lx, ty + 70, 760 if small else 860, 92 if small else 104
+        l1, l2, s1, s2 = self._fit_title(title, small)
+        lh1 = max(34, int(round(s1 * 1.05)))
+        lh2 = max(26, int(round(s2 * 1.08)))
+        y = 300
+        for ln in l1:
+            s += self.txt(lx, y, ln, s1, self.INK, 950, cls="serif")
+            y += lh1
+        for ln in l2:
+            s += self.txt(lx, y, ln, s2, self.RED, 950, cls="serif")
+            y += lh2
+        last_lh = lh2 if l2 else lh1
+        title_last = y - last_lh
+
+        # Subtitle: render ALL wrapped lines (up to 3, auto-shrunk), never drop text.
+        sub_lines, sub_size = self._fit_lines(
+            subtitle, 24 if small else 28, 860 if small else 1000, 3, 16, "subtitle")
+        sub_lh = max(22, int(round(sub_size * 1.38)))
+        sub_y = title_last + last_lh / 2 + 36
+        for i, ln in enumerate(sub_lines):
+            s += self.txt(lx, sub_y + i * sub_lh, ln, sub_size, self.INK2, 700)
+        sub_last = sub_y + max(0, len(sub_lines) - 1) * sub_lh
+
+        # Formula card: wrap up to 2 lines, shrink font, grow card height to contain both lines.
+        fx = lx
+        fw = 760 if small else 860
+        f_size_base = 30 if small else 36
+        formula_text = str(act.get("cover_formula") or act.get("subtitle") or title)
+        f_lines, f_size = self._fit_lines(formula_text, f_size_base, fw - 70, 2, 20, "cover_formula")
+        f_lh = max(22, int(round(f_size * 1.22)))
+        fh = (92 if small else 104) if len(f_lines) <= 1 else ((126 if small else 142))
+        fy = sub_last + sub_lh / 2 + 34
         s += self.rect(fx, fy, fw, fh, 18, self.WHITE, self.INK, 1.6, ' filter="url(#paperShadow)"')
         s += self.rect(fx, fy, 10, fh, 5, self.RED, self.RED, 0)
-        formula_text = act.get("cover_formula") or act.get("subtitle") or title
-        s += self.txt(fx + 34, fy + fh / 2, wrap_text(formula_text, 24)[0],
-                      30 if small else 36, self.INK, 900, cls="serif")
+        f_start = fy + fh / 2 - (len(f_lines) - 1) * f_lh / 2
+        for i, ln in enumerate(f_lines):
+            s += self.txt(fx + 34, f_start + i * f_lh, ln, f_size, self.INK, 900, cls="serif")
 
         cx, cy = (1190, 640) if small else (1430, 500)
         s += self.cover_motif(motif, cx, cy, small)
@@ -204,11 +260,12 @@ class CoverRenderer:
         gap = 24
         for k, c in enumerate(chips[:3]):
             x = lx + k * (cw + gap)
-            y = h - 150
-            s += self.rect(x, y, cw, 72, 18, self.WHITE, self.INK, 1.5, ' filter="url(#paperShadow)"')
+            cy_chip = h - 150
+            s += self.rect(x, cy_chip, cw, 72, 18, self.WHITE, self.INK, 1.5, ' filter="url(#paperShadow)"')
             col = [self.RED, self.BLUE, self.GOLD][k % 3]
-            s += self.rect(x, y, 8, 72, 4, col, col, 0)
-            s += self.txt(x + cw / 2 + 4, y + 36, c, 24, self.INK, 900, "middle")
+            s += self.rect(x, cy_chip, 8, 72, 4, col, col, 0)
+            chip_size = max(13, min(24, int((cw - 34) / max(1, len(c)) / 0.98)))
+            s += self.txt(x + cw / 2 + 4, cy_chip + 36, c, chip_size, self.INK, 900, "middle")
         return s
 
     def svg_for(self, variant, w, h, act):

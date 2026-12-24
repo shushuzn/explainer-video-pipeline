@@ -58,7 +58,7 @@ description: 用纯代码 SVG + CodeAudio 流水线制作任意主题的中文�
    - 需要新画面时，在 `render_scene()` 中新增一种 `layout.type` 渲染器（用 `g(beat=键)` 包裹需要揭示的元素）或在 `motif()` 中新增主视觉，不要往工具里写死某个主题的文案或公式；配色统一放 `tools/theme.py`，SVG 转义与中文折行用共享的 `tools/svgkit.py`。
 2. `build_voice()` 语音时间线函数通用，直接沿用；主 SVG 文件名取 `activity.slug`（默认 `src/template.svg`）。
 3. `src/anim.js`：只做 `.scene` 切换、`[data-beat]` 揭示、字幕/标签/进度条与 `caption_switch` 切换；不要写死场景数量或具体 beat 名称。
-4. `tools/covers.py`：从 `activity.title` 拆主标题，配 `subtitle`、`cover_kicker`/`cover_formula`/`cover_chips` 与 `cover_motif`（orbit/chain/grid/wave/bars/nodes）主视觉，使用 `activity.theme` 配色；渲染器是 `CoverRenderer` 实例、不依赖模块级可变全局色值，并复用 `svgkit` 与主题 `row_alt`/`on_accent` token；输出 `cover_16x9.png`（1920×1080）与 `cover_4x3.png`（1600×1200），`cover.png` 复制 16:9。**只出 PNG，不出 JPG**；Chromium 截图前会断言封面文本不出画布/不重叠，两个比例分别调坐标。
+4. `tools/covers.py`：从 `activity.title` 拆主标题，配 `subtitle`、`cover_kicker`/`cover_formula`/`cover_chips` 与 `cover_motif`（orbit/chain/grid/wave/bars/nodes）主视觉，使用 `activity.theme` 配色；渲染器是 `CoverRenderer` 实例、不依赖模块级可变全局色值，并复用 `svgkit` 与主题 `row_alt`/`on_accent` token；标题最多 4 行、副标题最多 3 行、公式卡最多 2 行，按左侧安全宽度自动缩字号并完整折行（`_fit_lines`/`_fit_title`，放不下直接报错，不静默截断）；输出 `cover_16x9.png`（1920×1080）与 `cover_4x3.png`（1600×1200），`cover.png` 复制 16:9。**只出 PNG，不出 JPG**；Chromium 截图前会断言封面文本不出画布/不重叠，两个比例分别调坐标。
 
 ## 三、换主题时的改动清单
 
@@ -82,8 +82,8 @@ python3 tools/pipeline.py covers         # PNG 封面（断言格式、尺寸与
 python3 tools/pipeline.py meta           # 终端直接打印标题与简介（不写文档）
 ```
 
-- 阶段新鲜度由 `build/manifest.json` 的**输入内容哈希**决定（不再看 mtime）：改 `script.json`/`theme.py`/`visuals.py`/schema/工具会自动失效，`touch` 不会误重建；显式运行 `verify`/`covers` 会强制执行；`--force` 全量重建。
-- `render`（无损 PNG 逐帧）约 6–9 分钟、`mp4`（x264 crf16 medium + AAC 192k）约 2–3 分钟：**用后台/nohup 启动并轮询 `build/render.log` 与 `build/frames` 数量**，不要在前台命令里干等；并行 worker 数按 `min(CPU 核数, 4, MemAvailable / 1200MB)` 收敛，避免多个 Chromium 触发内存压力；`status` 逐项确认 ok / STALE。
+- 阶段新鲜度由 `build/manifest.json` 的**输入内容哈希**决定（不再看 mtime），并且 `stage_extra()` 只投影各阶段相关的 `script.json` 字段：audio 看旁白/节拍/音效/配音参数，svg 看画面文案/版式/主题，covers 只看封面配置，mp4 只看标题元数据。因此改 `activity.intro` 不会让 audio/svg/covers/mp4 失效，改封面配置不会让 audio 失效，改标题会失效 svg/covers/mp4。`touch` 不会误重建；显式运行 `verify`/`covers` 会强制执行；`--force` 全量重建。
+- `render`（无损 PNG 逐帧）约 6–9 分钟、`mp4`（x264 crf16 medium + AAC 192k）约 2–3 分钟：**用后台/nohup 启动并轮询 `build/render.log` 与 `build/frames` 数量**，不要在前台命令里干等；并行 worker 数按 `min(CPU 核数, 4, 可用内存 / 1200MB)` 收敛（可用内存取 `/proc/meminfo` 与 cgroup v2/v1 配额的较小值），避免多个 Chromium 触发内存压力；`status` 逐项确认 ok / STALE。
 - 交付：视频（`output/final.mp4`）与封面 PNG 用 `<RichMediaCard>` 传绝对路径；字幕等文档才用 `present_files`。标题与简介直接在回复里给出。
 - `build/`、`output/*`、`src/*.svg` 已在 `.gitignore`，成品不入库；**只有用户明确说“推送”才 commit/push**。
 - **占位符门禁**：模板 `script.json` 保持顶层 `placeholder: true`；生产脚本必须显式 `"placeholder": false`（缺省、非布尔或为真值都阻断）。只要标记不合格或文案中出现 `{{变量}}`、`占位`、`待填/待补/待定/TODO/TBD/FIXME/Placeholder`、`替换为/成你的内容`、`示例标题/文案/内容/描述/数据`、`模板场景/标题/文案/内容`、`这里是…模板/占位/示例`，`verify / render / mp4 / covers / meta / all` 会 `blocked`（退出码 2），`status` 显示 `BLOCKED`。**有占位符时禁止说视频制作完成或已交付**。`preview` 仅用于草稿抽检，不能视为成品。
@@ -102,7 +102,8 @@ python3 tools/pipeline.py meta           # 终端直接打印标题与简介（�
 
 - 文件必须在 `tools/` 与 `src/codeaudio.js` 正确位置，否则 import/脚本加载失败。
 - `src/codeaudio.js` 的 `synthesize()` 峰值处理必须用**逐采样软膝限幅**（仅超出 `peakLimit` 的采样处），不能对整条轨道等比例缩放：整轨缩放会让重建电平偏低、单场景 SNR 掉到 20 dB 上下；正确实现全片 SNR ≈ 46 dB。
-- 阶段是否最新看 `build/manifest.json` 内容哈希：只改标题/简介（`audio` 输入包含整个 `script.json`）仍会使 audio 哈希失效，需重跑 `pipeline.py audio` 对齐；不要用 `touch` 或手改 mtime 绕过。
-- 改代码后先跑 `pytest -q`（覆盖占位符、主题对比度、关系矩阵、schema、manifest、封面与 svgkit）；CI 位于 `.github/workflows/ci.yml`，会运行 `compileall`、模板占位门禁与全部单测。
+- 阶段是否最新看 `build/manifest.json` 内容哈希与 `stage_extra()` 投影：只改 `activity.intro` 时 audio/svg/covers/mp4 仍为 ok（verify/meta 会重查简介清洗）；改 `activity.title` 需重跑 `svg`、`covers`、`render`、`mp4`（标题会进顶栏和 MP4 metadata）；改旁白/字幕/节拍需按 audio → tracks → svg → verify → render → mp4 重跑；不要用 `touch` 或手改 mtime 绕过。
+- `mp4` 的 `title` 元数据直接取 `activity.title`，合成后 ffprobe 断言一致；manifest 的 mp4 投影包含标题，改标题会触发重新封装。
+- 改代码后先跑 `pytest -q`（覆盖占位符、主题对比度、关系矩阵、schema、manifest、阶段投影、并发夹紧、封面自动折行与 svgkit）；CI 位于 `.github/workflows/ci.yml`，会运行 `compileall`、模板占位门禁与全部单测。
 - `preview` 的关键帧是 `build/preview/scene_*_c.jpg`（每场景末帧，全部揭示后）；`verify` 已在 Chromium 中对每场景末时刻断言文本越界（x 55–1870、y 105–890）与可见文本重叠。`visuals.py` 的 `_fit()` 会在文案超出版式行数上限时直接报错（不再静默截断）；失败时按报错精简文案，或回改 `visuals.py` 的渲染器。
 - 字幕条字号由 `anim.js` 按文本长度自动降档，长公式放画面卡片，不要塞进 `captions`。

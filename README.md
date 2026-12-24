@@ -16,7 +16,7 @@ python3 tools/pipeline.py preview     # 每场景 3 帧预览图 -> build/previe
 python3 tools/pipeline.py status      # 产物新鲜度、占位符门禁与上次各阶段耗时
 ```
 
-已完成阶段根据**内容哈希清单**自动跳过（`build/manifest.json`，不再看 mtime），`--force` 忽略缓存；显式运行 `verify` / `covers` 会强制执行。渲染并行度受 `min(CPU 核数, 4, MemAvailable / 1200MB)` 约束并输出进度/ETA；`--only-scenes 2,3` 只渲指定场景；`--with-voice-test` 额外生成语音测试页并跑 full 级校验。各阶段耗时写入 `build/stage_report.json`。
+已完成阶段根据**内容哈希清单**自动跳过（`build/manifest.json`，不再看 mtime），并且只哈希与本阶段相关的 `script.json` 投影：改 `activity.intro` 不会让 audio/svg/covers/mp4 失效，改封面配置不会让 audio 失效，改标题会精准失效 svg/covers/mp4；`--force` 忽略缓存；显式运行 `verify` / `covers` 会强制执行。渲染并行度受 `min(CPU 核数, 4, 可用内存 / 1200MB)` 约束（同时读取 `/proc/meminfo` 与 cgroup v2/v1 配额）并输出进度/ETA；`--only-scenes 2,3` 只渲指定场景；`--with-voice-test` 额外生成语音测试页并跑 full 级校验。各阶段耗时写入 `build/stage_report.json`。
 
 ### 常用快捷命令
 
@@ -142,12 +142,13 @@ explainer-video-pipeline/
 - **default**：在 static 基础上跑 Chromium 主 SVG DOM 断言（逐场景 active、字幕切换、标签、`data-beat` 延迟揭示），并在每场景末时刻断言活动场景文本均在安全区（x 55–1870、y 105–890）且可见文本不重叠；解码音轨并断言时长一致、相对原始混音 SNR ≥ 42 dB。`visuals.py` 的 `_fit()` 在文案折行后超出版式行数上限时直接报错（提示精简），不再用 `[:N]` 静默截断。
 - **full**：再加语音测试页的解码/播放/暂停/重播断言（需先 `svg --with-voice-test`）。
 - **mp4 / covers**：产出后用 ffprobe / Pillow 断言规格；封面还会在 Chromium 中检查文本越界/重叠；不合规直接失败。
-- **内容哈希与测试**：`build/manifest.json` 按输入文件内容哈希判断阶段新鲜度，改 `theme.py`/`visuals.py`/schema 会正确失效，`touch` 不会误重建；`pytest` 覆盖占位符、主题对比度、关系矩阵、schema、manifest 与封面；CI 运行 `compileall`、模板门禁与全部单测。
+- **内容哈希与测试**：`build/manifest.json` 按输入文件内容哈希判断阶段新鲜度，并按 `stage_extra()` 只投影各阶段相关的 `script.json` 字段（audio 看旁白/节拍/音效，svg 看画面文案/版式/主题，covers 看封面配置，mp4 只看标题元数据）；改 `theme.py`/`visuals.py`/schema 会正确失效，`touch` 不会误重建；`pytest` 覆盖占位符、主题对比度、关系矩阵、schema、manifest、阶段投影与封面自动折行；CI 运行 `compileall`、模板门禁与全部单测。
 
 ## 标题、简介与封面
 
 - 标题与简介：不写文档，`python3 tools/pipeline.py meta` 直接从 `script.json` 的 `activity.title/subtitle/intro` 打印。简介只保留内容本身：`intro` 可保留完整草稿，流水线自动剥离末尾连续的元信息句（纯代码 SVG 动画、章节/场景数、时长、fps、分辨率等），正文不受影响，`verify --level static` 会校验该规则。
-- 封面：`output/cover_16x9.png`（PNG，1920×1080）、`output/cover_4x3.png`（PNG，1600×1200），`output/cover.png` 与 16:9 同源；封面只用 PNG，不用 JPG。
+- 封面：`output/cover_16x9.png`（PNG，1920×1080）、`output/cover_4x3.png`（PNG，1600×1200），`output/cover.png` 与 16:9 同源；封面只用 PNG，不用 JPG。标题最多 4 行、副标题最多 3 行、公式卡最多 2 行，均按可用宽度自动缩字号并完整折行（不再只取首行/静默截断）；仍放不下会明确报错要求精简，并用 Chromium 断言文本不越界、不重叠。
+- 成片元数据：`output/final.mp4` 的 `title` 元数据直接取 `activity.title`，合成后用 ffprobe 断言与脚本一致；标题变化会通过 manifest 触发重新封装。
 - 成片：`output/final.mp4`（H.264、1920×1080、24 fps，AAC 48 kHz 192k）。
 
 ## 说明与限制

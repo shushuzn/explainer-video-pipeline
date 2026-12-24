@@ -52,14 +52,41 @@ MEM_PER_WORKER_MB = 1200
 MAX_JOBS_CAP = 4
 
 
+def _read_text(path):
+    try:
+        return Path(path).read_text(encoding="utf-8").strip()
+    except Exception:
+        return None
+
+
 def available_memory_mb():
+    """Available memory in MiB: min(/proc/meminfo MemAvailable, cgroup v2/v1 headroom)."""
+    candidates = []
     try:
         for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
             if line.startswith("MemAvailable:"):
-                return int(line.split()[1]) // 1024
+                candidates.append(int(line.split()[1]) // 1024)
     except Exception:
         pass
-    return None
+    # cgroup v2: memory.max - memory.current ("max" means unlimited)
+    limit = _read_text("/sys/fs/cgroup/memory.max")
+    cur = _read_text("/sys/fs/cgroup/memory.current")
+    if limit and limit != "max" and cur:
+        try:
+            candidates.append(max(0, (int(limit) - int(cur)) // (1024 * 1024)))
+        except ValueError:
+            pass
+    # cgroup v1 fallback
+    limit = _read_text("/sys/fs/cgroup/memory/memory.limit_in_bytes")
+    cur = _read_text("/sys/fs/cgroup/memory/memory.usage_in_bytes")
+    if limit and cur:
+        try:
+            lim = int(limit)
+            if lim < (1 << 60):
+                candidates.append(max(0, (lim - int(cur)) // (1024 * 1024)))
+        except ValueError:
+            pass
+    return min(candidates) if candidates else None
 
 
 def clamp_jobs(jobs):
@@ -86,9 +113,11 @@ def _stage_files():
     anim = SRC / "anim.js"
     voice = SRC / "voice_test.svg"
     return {
-        "audio": [script, tools / "audio.py"],
+        # script.json is projected per stage via stage_extra(); intro/cover/copy edits
+        # must not invalidate unrelated stages.
+        "audio": [tools / "audio.py"],
         "tracks": [mix, timeline_p, tools / "codeaudio.py"],
-        "svg": [script, timeline_p, tracks_idx, tools / "visuals.py", tools / "theme.py",
+        "svg": [timeline_p, tracks_idx, tools / "visuals.py", tools / "theme.py",
                 tools / "relations.py", tools / "schema.py", tools / "svgkit.py",
                 ROOT / "script.schema.json", anim, tools / "codeaudio.py"],
         "verify": [script, SVG, voice, timeline_p, tracks_idx, anim, tools / "checks.py",
@@ -96,9 +125,44 @@ def _stage_files():
                    tools / "theme.py", ROOT / "script.schema.json"],
         "render": [SVG, timeline_p, anim, tools / "pipeline.py"],
         "mp4": [wav, FRAMES / ".stamp.json", tools / "pipeline.py"],
-        "covers": [script, tools / "covers.py", tools / "theme.py", tools / "svgkit.py",
+        "covers": [tools / "covers.py", tools / "theme.py", tools / "svgkit.py",
                    tools / "schema.py", ROOT / "script.schema.json"],
     }
+
+
+def stage_extra(stage, script=None):
+    """Canonical JSON projection of script.json relevant to one stage's fingerprint.
+
+    Audio cares about narration/timing, SVG about on-screen text/layout/theme, covers only
+    about activity copy, and MP4 only about the title metadata.  Editors of unrelated fields
+    (e.g. intro for audio, voice for covers) therefore do not invalidate those stages.
+    """
+    if stage not in ("audio", "svg", "covers", "mp4"):
+        return None
+    if script is None:
+        script = json.loads((ROOT / "script.json").read_text(encoding="utf-8"))
+    act = script.get("activity") or {}
+    video = script.get("video") or {}
+    pr = script.get("pronunciations") or {}
+    if stage == "audio":
+        keep = ("id", "label", "voice", "captions", "caption_mark", "duration_pad", "beats", "sfx")
+        vkeep = ("fps", "width", "height", "voice", "voice_rate", "voice_pitch",
+                 "voice_volume", "tts_timeout", "audio")
+        return {
+            "video": {k: video.get(k) for k in vkeep},
+            "scenes": [{k: sc.get(k) for k in keep} for sc in (video.get("scenes") or [])],
+            "pronunciations": pr,
+        }
+    if stage == "svg":
+        return {
+            "activity": {k: act.get(k) for k in ("slug", "title", "subtitle", "theme", "cover_motif")},
+            "video": video,
+            "pronunciations": pr,
+        }
+    if stage == "covers":
+        keep = ("title", "subtitle", "theme", "cover_kicker", "cover_formula", "cover_motif", "cover_chips")
+        return {"activity": {k: act.get(k) for k in keep}}
+    return {"title": (act.get("title") or "").strip()}
 
 
 def log(stage, status, **extra):
@@ -126,16 +190,17 @@ def total_frames():
 def stage_audio(force=False):
     t0 = time.time()
     inputs = _stage_files()["audio"]
+    extra = stage_extra("audio")
     outputs = [TIMELINE, BUILD / "mix.wav"]
     if not force:
-        ok, why = MANIFEST.fresh("audio", inputs, outputs)
+        ok, why = MANIFEST.fresh("audio", inputs, outputs, extra=extra)
         if ok:
             log("audio", "skip", seconds=0.0, why=why)
             record("audio", status="skip", seconds=0.0)
             return
     import audio
     summary = audio.run() or {}
-    MANIFEST.mark("audio", inputs, outputs)
+    MANIFEST.mark("audio", inputs, outputs, extra=extra)
     sec = round(time.time() - t0, 1)
     log("audio", "ok", seconds=sec, **{k: v for k, v in summary.items() if k != "wav"})
     record("audio", status="ok", seconds=sec, **{k: v for k, v in summary.items() if k != "wav"})
@@ -165,11 +230,12 @@ def stage_tracks(force=False):
 def stage_svg(force=False, with_voice_test=False):
     t0 = time.time()
     inputs = _stage_files()["svg"]
+    extra = stage_extra("svg")
     outputs = [SVG] + ([SRC / "voice_test.svg"] if with_voice_test else [])
     if not force:
         # When voice-test SVG is not requested, accept whatever output set was recorded
         # (main SVG only, or main SVG + voice_test.svg).
-        ok, why = MANIFEST.fresh("svg", inputs, outputs if with_voice_test else None)
+        ok, why = MANIFEST.fresh("svg", inputs, outputs if with_voice_test else None, extra=extra)
         if ok:
             info = {p.name: p.stat().st_size for p in outputs if p.exists()}
             log("svg", "skip", seconds=0.0, why=why, files=info)
@@ -177,7 +243,7 @@ def stage_svg(force=False, with_voice_test=False):
             return
     import visuals
     visuals.build(with_voice_test=with_voice_test)
-    MANIFEST.mark("svg", inputs, outputs)
+    MANIFEST.mark("svg", inputs, outputs, extra=extra)
     info = {p.name: p.stat().st_size for p in (SVG, SRC / "voice_test.svg") if p.exists()}
     sec = round(time.time() - t0, 1)
     log("svg", "ok", seconds=sec, files=info)
@@ -429,7 +495,7 @@ def _mp4_current(dst, tl):
     ok, why = frames_current()
     if not ok:
         return False, f"frames: {why}"
-    ok, why = MANIFEST.fresh("mp4", _stage_files()["mp4"], [dst])
+    ok, why = MANIFEST.fresh("mp4", _stage_files()["mp4"], [dst], extra=stage_extra("mp4"))
     if not ok:
         return False, f"manifest: {why}"
     probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(dst)],
@@ -452,6 +518,7 @@ def stage_mp4(force=False):
     if not audio_wav.exists():
         raise RuntimeError("missing build/svg_audio.wav - run `pipeline.py verify` first")
     dst = OUT / "final.mp4"
+    title = (stage_extra("mp4") or {}).get("title", "")
     if not force:
         ok, why = _mp4_current(dst, tl)
         if ok:
@@ -472,7 +539,7 @@ def stage_mp4(force=False):
         "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
         "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
         "-shortest", "-movflags", "+faststart",
-        "-metadata", f"title={tl.get('title', '')}",
+        "-metadata", f"title={title}",
         "-metadata", "comment=纯代码 SVG 动画 · SVG 内嵌语音轨解码 · 原创合成配乐 · FFmpeg 编码",
         str(dst),
     ]
@@ -489,10 +556,12 @@ def stage_mp4(force=False):
     assert abs(vfps - float(fps)) < 0.01, v["r_frame_rate"]
     dur = float(probe["format"]["duration"])
     assert abs(dur - float(tl["total"])) < 0.35, (dur, tl["total"])
+    got_title = (probe["format"].get("tags") or {}).get("title", "")
+    assert got_title == title, f"mp4 title metadata mismatch: {got_title!r} != {title!r}"
     info = {"file": str(dst.relative_to(ROOT)), "duration": round(dur, 3), "bytes": int(probe["format"]["size"]),
             "video": f"{v['codec_name']} {v['width']}x{v['height']}@{round(vfps, 3)}",
             "audio": f"{a['codec_name']} {a['sample_rate']}Hz"}
-    MANIFEST.mark("mp4", _stage_files()["mp4"], [dst])
+    MANIFEST.mark("mp4", _stage_files()["mp4"], [dst], extra=stage_extra("mp4"))
     sec = round(time.time() - t0, 1)
     log("mp4", "ok", seconds=sec, **info)
     record("mp4", status="ok", seconds=sec, **info)
@@ -503,9 +572,10 @@ def stage_covers(force=False):
     from PIL import Image
     t0 = time.time()
     inputs = _stage_files()["covers"]
+    extra = stage_extra("covers")
     outputs = [OUT / "cover_16x9.png", OUT / "cover_4x3.png", OUT / "cover.png"]
     if not force:
-        ok, why = MANIFEST.fresh("covers", inputs, outputs)
+        ok, why = MANIFEST.fresh("covers", inputs, outputs, extra=extra)
         if ok:
             info = {p.name: p.stat().st_size for p in outputs}
             log("covers", "skip", seconds=0.0, why=why, files=info)
@@ -517,7 +587,7 @@ def stage_covers(force=False):
     for name, (w, h) in expect.items():
         im = Image.open(OUT / name)
         assert im.format == "PNG" and im.size == (w, h), (name, im.format, im.size)
-    MANIFEST.mark("covers", inputs, outputs)
+    MANIFEST.mark("covers", inputs, outputs, extra=extra)
     info = {n: (OUT / n).stat().st_size for n in expect}
     sec = round(time.time() - t0, 1)
     log("covers", "ok", seconds=sec, files=info)
@@ -754,12 +824,12 @@ def stage_status():
     tl = timeline() if have_tl else None
     files_in = _stage_files()
     if have_tl:
-        fresh, why = MANIFEST.fresh("audio", files_in["audio"], None)
+        fresh, why = MANIFEST.fresh("audio", files_in["audio"], None, extra=stage_extra("audio"))
         rows.append(("build/timeline.json", "ok" if fresh else "STALE",
                      f"{tl['total']:.2f}s / {len(tl['scenes'])} scenes" + ("" if fresh else f" (manifest: {why})")))
         mix = BUILD / "mix.wav"
         if mix.exists():
-            fresh, why = MANIFEST.fresh("audio", files_in["audio"], None)
+            fresh, why = MANIFEST.fresh("audio", files_in["audio"], None, extra=stage_extra("audio"))
             rows.append(("build/mix.wav", "ok" if fresh else "STALE", sz(mix) + ("" if fresh else f" ({why})")))
         idx = BUILD / "tracks" / "index.json"
         if idx.exists():
@@ -768,7 +838,7 @@ def stage_status():
             rows.append(("build/tracks", "ok" if fresh else "STALE",
                          f"{len(ix['tracks'])} tracks, {ix['total_bytes'] / 1e6:.1f} MB" + ("" if fresh else f" ({why})")))
         if SVG.exists():
-            fresh, why = MANIFEST.fresh("svg", files_in["svg"], None)
+            fresh, why = MANIFEST.fresh("svg", files_in["svg"], None, extra=stage_extra("svg"))
             rows.append((f"src/{_slug}.svg", "ok" if fresh else "STALE", sz(SVG) + ("" if fresh else f" ({why})")))
         wav = BUILD / "svg_audio.wav"
         if wav.exists():
@@ -789,7 +859,7 @@ def stage_status():
             elif not pth.exists():
                 state, detail = "MISSING", "-"
             else:
-                ok, why = MANIFEST.fresh("covers", files_in["covers"], None)
+                ok, why = MANIFEST.fresh("covers", files_in["covers"], None, extra=stage_extra("covers"))
                 state, detail = ("ok" if ok else "STALE"), sz(pth) + ("" if ok else f" ({why})")
             rows.append((f"output/{name}", state, detail))
         act = json.loads((ROOT / "script.json").read_text(encoding="utf-8")).get("activity", {})
