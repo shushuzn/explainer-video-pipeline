@@ -164,6 +164,49 @@ def _check_scene_text_layout(page, scene, errors):
         errors.append(f"scene {scene['id']}: {item}")
 
 
+def _check_chrome_text_layout(page, scene, errors):
+    """Assert top/bottom chrome text (brand title/subtitle, caption, scene counter) never overlaps."""
+    bad = page.evaluate("""() => {
+        const out = [];
+        const vis = (el) => {
+            let n = el;
+            while (n && n.nodeType === 1) {
+                const cs = getComputedStyle(n);
+                if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') < 0.05) return false;
+                n = n.parentElement;
+            }
+            return true;
+        };
+        const boxes = [];
+        for (const el of document.querySelectorAll('#art > text')) {
+            if (!vis(el)) continue;
+            const r = el.getBoundingClientRect();
+            if (r.width < 1 || r.height < 1) continue;
+            if (r.left < 0 || r.right > 1920 || r.top < 0 || r.bottom > 1080) {
+                out.push({kind: 'chrome-bounds', text: el.textContent.slice(0, 24),
+                          box: [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]});
+            }
+            boxes.push({text: el.textContent.slice(0, 18), r});
+        }
+        for (let i = 0; i < boxes.length; i++) {
+            for (let j = i + 1; j < boxes.length; j++) {
+                const a = boxes[i].r, b = boxes[j].r;
+                const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+                const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+                if (ox > 6 && oy > 8) {
+                    const minArea = Math.min(a.width * a.height, b.width * b.height);
+                    if (ox * oy > 0.25 * minArea) {
+                        out.push({kind: 'chrome-overlap', text: boxes[i].text + ' × ' + boxes[j].text});
+                    }
+                }
+            }
+        }
+        return out;
+    }""")
+    for item in bad:
+        errors.append(f"scene {scene['id']} chrome: {item}")
+
+
 def browser_checks(timeline, full=False):
     errors = []
     code_index = json.loads((ROOT / "build" / "tracks" / "index.json").read_text(encoding="utf-8"))
@@ -190,6 +233,7 @@ def browser_checks(timeline, full=False):
             assert cap == expected, f"caption mismatch in {scene['id']}: {cap}"
             assert label == scene["label"], f"label mismatch in {scene['id']}: {label}"
             _check_scene_text_layout(page, scene, layout_errors)
+            _check_chrome_text_layout(page, scene, layout_errors)
         assert not layout_errors, "场景文本越界/重叠:\n- " + "\n- ".join(layout_errors[:20])
 
         main_audio = page.evaluate("""() => {

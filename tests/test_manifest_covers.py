@@ -73,6 +73,22 @@ def test_svgkit_helpers():
     assert esc('<a "b">') == "&lt;a &quot;b&quot;&gt;"
     assert wrap_text("短文本", 8) == ["短文本"]
     assert all(len(line) <= 6 for line in wrap_text("一二三四五六七八九十", 6))
+    from svgkit import estimate_text_width
+    assert estimate_text_width("流体", 20) == 40
+    assert 0 < estimate_text_width("ABC", 20, mono=True) < 60
+
+
+def test_topbar_layout_moves_subtitle_clear_of_title():
+    from visuals import header_layout
+    from svgkit import estimate_text_width
+    title = "流体基本性质：从连续介质到压缩性"
+    subtitle = "化工原理 · 第1章 流体流动"
+    h = header_layout(title, subtitle, 1920)
+    assert not h["two_line"]
+    assert h["subtitle_x"] >= 100 + estimate_text_width(title, h["title_size"]) + 24
+    long_h = header_layout("长" * 80, "副" * 120, 1920)
+    assert long_h["two_line"] and long_h["subtitle_y"] > long_h["title_y"]
+    assert long_h["title_size"] >= 14 and long_h["subtitle_size"] >= 12
 
 
 def test_fit_refuses_to_silently_truncate_long_copy():

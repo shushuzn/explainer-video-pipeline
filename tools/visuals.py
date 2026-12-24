@@ -19,7 +19,38 @@ import codeaudio  # noqa: E402
 from theme import get_theme  # noqa: E402
 from relations import RELATION_LABELS, assert_layout_relations  # noqa: E402
 from schema import validate_script  # noqa: E402
-from svgkit import esc as _esc, wrap_text as _wrap  # noqa: E402
+from svgkit import esc as _esc, estimate_text_width as _text_w, wrap_text as _wrap  # noqa: E402
+
+
+def header_layout(title, subtitle, width, x0=100, right_label="SVG EXPLAINER"):
+    """Fit top-bar title/subtitle without overlap; fall back to two lines for long copy."""
+    max_w = width - 64 - _text_w(right_label, 14, mono=True) - 40 - x0
+    gap = 28
+    title, subtitle = str(title or ""), str(subtitle or "")
+    t_size, s_size = 25, 19
+    t_w = _text_w(title, t_size)
+    s_w = _text_w(subtitle, s_size, letter_spacing=1.2)
+    while t_w + gap + s_w > max_w and t_size > 20 and s_size > 15:
+        t_size -= 1
+        s_size -= 1
+        t_w = _text_w(title, t_size)
+        s_w = _text_w(subtitle, s_size, letter_spacing=1.2)
+    if t_w + gap + s_w <= max_w:
+        return {
+            "two_line": False, "title_size": t_size, "subtitle_size": s_size,
+            "title_y": 57, "subtitle_y": 57,
+            "subtitle_x": round(x0 + t_w + gap, 1),
+        }
+    t_size, s_size = 22, 16
+    while t_size > 14 and _text_w(title, t_size) > max_w:
+        t_size -= 1
+    while s_size > 12 and _text_w(subtitle, s_size, letter_spacing=1.0) > max_w:
+        s_size -= 1
+    return {
+        "two_line": True, "title_size": t_size, "subtitle_size": s_size,
+        "title_y": 43 if subtitle else 57, "subtitle_y": 73,
+        "subtitle_x": x0,
+    }
 
 
 def _fit(text, limit, max_lines, where):
@@ -548,10 +579,14 @@ def build_main():
     parts.append(f'<rect width="{W}" height="{H}" fill="{PAPER}"/>')
     parts.append(f'<rect width="{W}" height="{H}" fill="url(#warmLight)"/>')
     parts.append(f'<rect x="0" y="112" width="{W}" height="{H - 112}" fill="url(#grid)" opacity="0.9"/>')
+    hdr = header_layout(ACT.get("title", ""), ACT.get("subtitle", ""), W)
     parts.append(rect(64, 46, 20, 20, 4, RED, RED, 0))
-    parts.append(txt(100, 57, ACT.get("title", ""), 25, INK, 900))
-    parts.append(txt(470, 57, ACT.get("subtitle", ""), 19, MUTED, 800, extra=' letter-spacing="1.2"'))
-    parts.append(txt(W - 64, 57, "SVG EXPLAINER", 14, MUTED, 700, "end", "mono"))
+    parts.append(txt(100, hdr["title_y"], ACT.get("title", ""), hdr["title_size"], INK, 900,
+                     extra=' id="brandTitle"'))
+    if ACT.get("subtitle"):
+        parts.append(txt(hdr["subtitle_x"], hdr["subtitle_y"], ACT.get("subtitle", ""), hdr["subtitle_size"],
+                         MUTED, 800, extra=' letter-spacing="1.2" id="brandSubtitle"'))
+    parts.append(txt(W - 64, 57, "SVG EXPLAINER", 14, MUTED, 700, "end", "mono", extra=' id="brandRight"'))
     parts.append(line(64, 92, W - 64, 92, INK, 1.5, extra=' opacity="0.35"'))
 
     for i, sc in enumerate(TIMELINE["scenes"]):
