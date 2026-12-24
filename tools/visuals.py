@@ -8,7 +8,6 @@ formula / compare / closing) and every element tagged ``data-beat`` is revealed
 at that narrator beat by src/anim.js. No topic-specific artwork lives here.
 Writes src/<activity.slug>.svg, src/voice_test.svg
 """
-import html
 import json
 import math
 import sys
@@ -19,6 +18,19 @@ sys.path.insert(0, str(ROOT / "tools"))
 import codeaudio  # noqa: E402
 from theme import get_theme  # noqa: E402
 from relations import RELATION_LABELS, assert_layout_relations  # noqa: E402
+from schema import validate_script  # noqa: E402
+from svgkit import esc as _esc, wrap_text as _wrap  # noqa: E402
+
+
+def _fit(text, limit, max_lines, where):
+    """Wrap copy and fail loudly when it exceeds a layout's line budget (never slice off text)."""
+    lines = _wrap(text, limit)
+    if len(lines) > max_lines:
+        raise ValueError(
+            f"{where} 文案超出版式上限：折行后 {len(lines)} 行 > {max_lines} 行（每行约 {limit} 字），"
+            f"请精简后重跑 svg：{str(text)[:30]}…"
+        )
+    return lines
 
 
 def _slug():
@@ -26,37 +38,10 @@ def _slug():
     return script.get("activity", {}).get("slug") or "template"
 
 
-def _esc(s):
-    return html.escape(str(s), quote=True)
-
-
-def _wrap(text, limit):
-    """Split a CJK/Latin string into lines of roughly ``limit`` characters."""
-    text = str(text)
-    if len(text) <= limit:
-        return [text]
-    words = []
-    for tok in text.split(" "):
-        while len(tok) > limit:
-            words.append(tok[:limit])
-            tok = tok[limit:]
-        words.append(tok)
-    lines, cur = [], ""
-    for w in words:
-        cand = (cur + " " + w).strip() if cur else w
-        if len(cand) <= limit or not cur:
-            cur = cand
-        else:
-            lines.append(cur)
-            cur = w
-    if cur:
-        lines.append(cur)
-    return lines
-
-
 def build_main():
     TIMELINE = json.loads((ROOT / "build" / "timeline.json").read_text(encoding="utf-8"))
     SCRIPT = json.loads((ROOT / "script.json").read_text(encoding="utf-8"))
+    validate_script(SCRIPT)
     assert_layout_relations(SCRIPT)
     ACT = SCRIPT.get("activity", {})
     VSCENES = {sc["id"]: sc for sc in SCRIPT["video"]["scenes"]}
@@ -71,6 +56,7 @@ def build_main():
     RULE = TH["rule"]
     RED, BLUE, GOLD, GREEN = TH["accents"]
     SOFT_BLUE, SOFT_GOLD, SOFT_RED = TH["soft_blue"], TH["soft_gold"], TH["soft_red"]
+    ROW_ALT, ON_ACCENT = TH["row_alt"], TH["on_accent"]
     ACCENTS = [RED, BLUE, GOLD, GREEN]
 
     def txt(x, y, s, size=26, fill=INK, weight=800, anchor="start", cls="sans", extra=""):
@@ -132,10 +118,10 @@ def build_main():
             inner += txt(52, 31, f"{i + 1:02d}", 22, accent, 900, "middle", "mono")
             if body:
                 inner += txt(108, 32, title, size + 3, INK, 900)
-                for k, ln in enumerate(_wrap(body, int((w - 150) / (size * 0.95)))[:2]):
+                for k, ln in enumerate(_fit(body, int((w - 150) / (size * 0.95)), 2, f"bullets[{i}].text")):
                     inner += txt(108, 76 + k * 36, ln, size - 3, INK2, 700)
             else:
-                for k, ln in enumerate(_wrap(title, int((w - 150) / (size * 0.95)))[:2]):
+                for k, ln in enumerate(_fit(title, int((w - 150) / (size * 0.95)), 2, f"bullets[{i}].title")):
                     inner += txt(108, 40 + k * 38, ln, size, INK, 800)
             out += g(beat=bk, content=f'<g transform="translate({x},{by})">{inner}</g>')
         return out
@@ -209,7 +195,7 @@ def build_main():
             for x, y in pts:
                 out += line(cx, cy - 10, x, y, INK, 2.2, dash="5 6")
             out += circle(cx, cy - 10, 78, "url(#coralSoft)", RED, 2.4)
-            out += txt(cx, cy - 10, "核心", 30, "#fffaf0", 900, "middle")
+            out += txt(cx, cy - 10, "核心", 30, ON_ACCENT, 900, "middle")
             for i, (x, y) in enumerate(pts):
                 out += circle(x, y, 46, WHITE, ACCENTS[i % len(ACCENTS)], 2.4)
                 out += txt(x, y, str(i + 1), 24, ACCENTS[i % len(ACCENTS)], 900, "middle", "mono")
@@ -244,7 +230,7 @@ def build_main():
             fh = 130
             s += g(beat=keys[min(1, len(keys) - 1)], content=formula_card(110, 560, 900, fh, L.get("formula", ""), 42, RED))
             deco = motif(L.get("motif", ACT.get("cover_motif") or "orbit"), 1400, 452)
-            deco += txt(1400, 800, _wrap(ACT.get("subtitle", ""), 42)[0], 22, MUTED, 800, "middle")
+            deco += txt(1400, 800, _fit(ACT.get("subtitle", ""), 42, 1, "hero.subtitle")[0], 22, MUTED, 800, "middle")
             s += g(beat=keys[min(1, len(keys) - 1)], content=deco)
             return s
 
@@ -259,7 +245,7 @@ def build_main():
                 inner += rect(x, 240, cw, 16, 8, ACCENTS[k % len(ACCENTS)], ACCENTS[k % len(ACCENTS)], 0)
                 inner += txt(x + 36, 310, f"{k + 1:02d}", 28, ACCENTS[k % len(ACCENTS)], 900, cls="mono")
                 inner += txt(x + 36, 390, it.get("title", ""), 42, INK, 900)
-                for j, ln in enumerate(_wrap(it.get("text", ""), int((cw - 72) / 30))[:4]):
+                for j, ln in enumerate(_fit(it.get("text", ""), int((cw - 72) / 30), 4, f"cards.items[{k}].text")):
                     inner += txt(x + 36, 468 + j * 44, ln, 30, INK2, 700)
                 inner += line(x + 36, 700, x + cw - 36, 700, RULE, 1.5)
                 s += g(beat=keys[min(k, len(keys) - 1)], content=inner)
@@ -270,7 +256,7 @@ def build_main():
             right_bk = keys[min(1, len(keys) - 1)]
             body = card(110, 240, 800, 540, WHITE, accent)
             body += formula_card(160, 320, 700, 210, L.get("formula", ""), 40, accent)
-            for j, ln in enumerate(_wrap(L.get("formula_note", ""), 24)[:3]):
+            for j, ln in enumerate(_fit(L.get("formula_note", ""), 24, 3, "split.formula_note")):
                 body += txt(160, 600 + j * 42, ln, 28, INK2, 700)
             s += g(beat=left_bk, content=body)
             s += g(beat=right_bk, content=bullets(950, 250, 850, L.get("items", []), [right_bk], accent, line_h=190, gap=30, size=31))
@@ -316,11 +302,11 @@ def build_main():
             l, r = L.get("left", {}), L.get("right", {})
             left_inner = card(110, 240, 810, 390, WHITE, BLUE)
             left_inner += txt(150, 310, l.get("title", ""), 40, BLUE, 900)
-            for j, ln in enumerate(_wrap(l.get("text", ""), 22)[:3]):
+            for j, ln in enumerate(_fit(l.get("text", ""), 22, 3, "compare.left.text")):
                 left_inner += txt(150, 390 + j * 46, ln, 30, INK2, 700)
             right_inner = card(1000, 240, 810, 390, WHITE, RED)
             right_inner += txt(1040, 310, r.get("title", ""), 40, RED, 900)
-            for j, ln in enumerate(_wrap(r.get("text", ""), 22)[:3]):
+            for j, ln in enumerate(_fit(r.get("text", ""), 22, 3, "compare.right.text")):
                 right_inner += txt(1040, 390 + j * 46, ln, 30, INK2, 700)
             s += g(beat=keys[0], content=left_inner)
             rb = keys[min(1, len(keys) - 1)]
@@ -338,16 +324,16 @@ def build_main():
             rh = min(92, int(552 / max(1, len(rows))))
             tbl = rect(xs[0], y0, xs[3] - xs[0], hh, 16, INK, INK, 0)
             for c in range(min(3, len(cols))):
-                tbl += txt(xs[c] + 28, y0 + hh / 2, cols[c], 28, "#fffaf0", 900)
+                tbl += txt(xs[c] + 28, y0 + hh / 2, cols[c], 28, ON_ACCENT, 900)
             for r, row in enumerate(rows):
                 ry = y0 + hh + 8 + r * rh
-                bg = WHITE if r % 2 == 0 else "#faf6ee"
+                bg = WHITE if r % 2 == 0 else ROW_ALT
                 tbl += rect(xs[0], ry, xs[3] - xs[0], rh - 8, 14, bg, RULE, 1.2)
                 for c in range(min(3, len(row))):
                     val = str(row[c])
                     col = accent if c == 0 else (BLUE if c == 1 else RED)
                     fsize = 27 if c == 0 else 26
-                    lines = _wrap(val, int((xs[c + 1] - xs[c] - 56) / (fsize * 0.98)))[:2]
+                    lines = _fit(val, int((xs[c + 1] - xs[c] - 56) / (fsize * 0.98)), 2, f"table.rows[{r}][{c}]")
                     yy = ry + (rh - 8) / 2 - (len(lines) - 1) * 17
                     for k, ln in enumerate(lines):
                         tbl += txt(xs[c] + 28, yy + k * 34, ln, fsize, col if c == 0 else INK2, 900 if c == 0 else 800)
@@ -413,10 +399,10 @@ def build_main():
                 col = ACCENTS[k % len(ACCENTS)]
                 inner = rect(x, y, w, rh, 22, WHITE, INK, 1.5, ' filter="url(#paperShadow)"')
                 inner += rect(x, y, 96, rh, 22, col, col, 0)
-                inner += txt(x + 48, y + rh / 2, f"{k + 1:02d}", 28, "#fffaf0", 900, "middle", "mono")
+                inner += txt(x + 48, y + rh / 2, f"{k + 1:02d}", 28, ON_ACCENT, 900, "middle", "mono")
                 inner += txt(x + 128, y + rh * (0.36 if body else 0.5), title, 34, INK, 900)
                 if body:
-                    for j, ln in enumerate(_wrap(body, int((w - 380) / 29))[:1]):
+                    for j, ln in enumerate(_fit(body, int((w - 380) / 29), 1, f"layers.items[{k}].text")):
                         inner += txt(x + 420, y + rh * 0.66, ln, 28, INK2, 700)
                 s += g(beat=keys[min(k, len(keys) - 1)], content=inner)
             return s
@@ -435,10 +421,10 @@ def build_main():
                 col = ACCENTS[k % len(ACCENTS)]
                 inner = card(x, y, cw, ch, WHITE, col, rx=24)
                 inner += circle(x + 58, y + 68, 32, col, col, 0)
-                inner += txt(x + 58, y + 68, str(k + 1), 28, "#fffaf0", 900, "middle", "mono")
-                for j, ln in enumerate(_wrap(title, max(4, int((cw - 60) / 36)))[:2]):
+                inner += txt(x + 58, y + 68, str(k + 1), 28, ON_ACCENT, 900, "middle", "mono")
+                for j, ln in enumerate(_fit(title, max(4, int((cw - 60) / 36)), 2, f"flow.items[{k}].title")):
                     inner += txt(x + 30, y + 136 + j * 42, ln, 34, INK, 900)
-                for j, ln in enumerate(_wrap(body, max(5, int((cw - 60) / 29)))[:3]):
+                for j, ln in enumerate(_fit(body, max(5, int((cw - 60) / 29)), 3, f"flow.items[{k}].text")):
                     inner += txt(x + 30, y + 232 + j * 36, ln, 27, INK2, 700)
                 s += g(beat=keys[min(k, len(keys) - 1)], content=inner)
                 if k < n - 1:
@@ -451,7 +437,7 @@ def build_main():
             cx, cy, rx, ry = 960, 520, 550, 210
             s += ellipse(cx, cy, rx, ry, "none", MUTED, 2, ' stroke-dasharray="8 10" opacity="0.6"')
             hub = circle(cx, cy, 92, "url(#coralSoft)", RED, 2.4)
-            hub += txt(cx, cy, L.get("center", "核心"), 32, "#fffaf0", 900, "middle")
+            hub += txt(cx, cy, L.get("center", "核心"), 32, ON_ACCENT, 900, "middle")
             s += g(beat=keys[0], content=hub)
             for k, nd in enumerate(nodes):
                 ang = -math.pi / 2 + k * 2 * math.pi / n
@@ -461,11 +447,11 @@ def build_main():
                 inner += circle(nx, ny, 100, WHITE, col, 3.2)
                 title = nd if isinstance(nd, str) else nd.get("title", "")
                 body = "" if isinstance(nd, str) else nd.get("text", "")
-                lines_t = _wrap(title, 6)[:2]
+                lines_t = _fit(title, 6, 2, f"cycle.nodes[{k}].title")
                 for j, ln in enumerate(lines_t):
                     inner += txt(nx, ny - (14 if body else 0) + (j - (len(lines_t) - 1) / 2) * 32, ln, 26, INK, 900, "middle")
                 if body:
-                    inner += txt(nx, ny + 38, _wrap(body, 8)[0], 18, INK2, 700, "middle")
+                    inner += txt(nx, ny + 38, _fit(body, 8, 1, f"cycle.nodes[{k}].text")[0], 18, INK2, 700, "middle")
                 s += g(beat=keys[min(k, len(keys) - 1)], content=inner)
             return s
 
@@ -486,7 +472,7 @@ def build_main():
                 inner = rect(x, y, cw, ch, 22, fills[k % len(fills)], INK, 1.6, ' filter="url(#paperShadow)"')
                 inner += rect(x, y, cw, 14, 7, col, col, 0)
                 inner += txt(x + 30, y + 62, title, 34, INK, 900)
-                for j, ln in enumerate(_wrap(body, int((cw - 60) / 29))[:3]):
+                for j, ln in enumerate(_fit(body, int((cw - 60) / 29), 3, f"grid.quadrants[{k}].text")):
                     inner += txt(x + 30, y + 126 + j * 38, ln, 27, INK2, 700)
                 s += g(beat=keys[min(k, len(keys) - 1)], content=inner)
             xa = L.get("x_axis")
@@ -525,7 +511,7 @@ def build_main():
                 inner += card(bx, 286, cw, 134, WHITE, col, rx=20)
                 inner += txt(bx + 28, 328, label, 28, INK, 900)
                 if note:
-                    inner += txt(bx + 28, 374, _wrap(note, 12)[0], 21, INK2, 700)
+                    inner += txt(bx + 28, 374, _fit(note, 12, 1, f"axis.markers[{k}].note")[0], 21, INK2, 700)
                 s += g(beat=keys[min(k, len(keys) - 1)], content=inner)
             if L.get("note"):
                 s += g(beat=keys[min(len(keys) - 1, len(markers))], content=(
@@ -551,7 +537,7 @@ def build_main():
                     flow += circle(x + cw + gap / 2, 565, 5, MUTED, MUTED, 0)
             footer = str(L.get("footer") or "要点回顾")
             flow += rect(660, 720, 600, 84, 22, RED, RED, 0)
-            flow += txt(960, 762, footer, 30, "#fffaf0", 900, "middle")
+            flow += txt(960, 762, footer, 30, ON_ACCENT, 900, "middle")
             s += g(beat=keys[min(1, len(keys) - 1)], content=flow)
             return s
 
@@ -627,21 +613,13 @@ def build_voice():
     OUT = ROOT / "src" / "voice_test.svg"
 
     W, H = 1920, 1080
-    PAPER = "#f4efe3"
-    WHITE = "#fffdf8"
-    INK = "#1d2635"
-    INK2 = "#344054"
-    MUTED = "#6d7684"
-    RULE = "#cfc6b4"
-    RED = "#d34a32"
-    BLUE = "#2f5fb3"
-    GOLD = "#b98525"
-    GREEN = "#2f8573"
+    script = json.loads((ROOT / "script.json").read_text(encoding="utf-8"))
+    TH = get_theme((script.get("activity") or {}).get("theme") or "paper")
+    PAPER, WHITE, INK, INK2 = TH["bg"], TH["card"], TH["ink"], TH["ink2"]
+    MUTED, RULE = TH["muted"], TH["rule"]
+    RED, BLUE, GOLD, GREEN = TH["accents"]
+    ROW_ALT, ON_ACCENT, TRACK = TH["row_alt"], TH["on_accent"], TH["track"]
     PALETTE = [RED, BLUE, GOLD, GREEN]
-
-
-    def esc(s):
-        return html.escape(str(s), quote=True)
 
 
     def txt(x, y, s, size=24, fill=INK, weight=800, anchor="start", cls="sans", id=None, opacity=None, pointer_events=None):
@@ -653,7 +631,7 @@ def build_voice():
             attrs.append(f'opacity="{opacity}"')
         if pointer_events:
             attrs.append(f'pointer-events="{pointer_events}"')
-        return f'<text {" ".join(attrs)}>{esc(s)}</text>'
+        return f'<text {" ".join(attrs)}>{_esc(s)}</text>'
 
 
     def rect(x, y, w, h, rx=18, fill=WHITE, stroke=INK, sw=1.4, id=None, opacity=None):
@@ -713,7 +691,7 @@ def build_voice():
     parts.append(rect(90, 140, 820, 560, 24, WHITE, INK, 1.5))
     parts.append(txt(130, 184, "当前旁白", size=20, fill=RED, weight=900, cls="mono"))
     parts.append(txt(130, 238, "", size=22, fill=MUTED, weight=800, id="sceneLabel"))
-    parts.append(rect(130, 276, 740, 118, 18, "#faf6ee", RULE, 1.2))
+    parts.append(rect(130, 276, 740, 118, 18, ROW_ALT, RULE, 1.2))
     parts.append(txt(158, 318, "", size=31, fill=INK, weight=900, id="captionText"))
     parts.append(txt(130, 452, "节拍点", size=20, fill=GOLD, weight=900, cls="mono"))
     beat_rows = []
@@ -757,11 +735,11 @@ def build_voice():
     # Bottom control card
     parts.append(rect(90, 750, 1740, 220, 24, WHITE, INK, 1.5))
     parts.append(rect(130, 800, 150, 58, 16, INK, INK, 0, id="playBtn"))
-    parts.append(txt(205, 830, "播放", size=24, fill="#fffaf0", weight=900, anchor="middle", id="playLabel", pointer_events="none"))
-    parts.append(rect(310, 800, 150, 58, 16, "#faf6ee", RULE, 1.4, id="restartBtn"))
+    parts.append(txt(205, 830, "播放", size=24, fill=ON_ACCENT, weight=900, anchor="middle", id="playLabel", pointer_events="none"))
+    parts.append(rect(310, 800, 150, 58, 16, ROW_ALT, RULE, 1.4, id="restartBtn"))
     parts.append(txt(385, 830, "回到开头", size=22, fill=INK, weight=800, anchor="middle", id="restartLabel", pointer_events="none"))
     parts.append(txt(520, 830, "00:00.0 / 00:00.0", size=24, fill=INK2, weight=800, cls="mono", id="timeLabel"))
-    parts.append(rect(700, 812, 1040, 16, 10, "#e9e2d4", "none", 0, id="progressTrack"))
+    parts.append(rect(700, 812, 1040, 16, 10, TRACK, "none", 0, id="progressTrack"))
     parts.append(rect(700, 812, 0, 16, 10, RED, "none", 0, id="progressBar"))
     parts.append(txt(130, 900, "状态：等待播放", size=20, fill=MUTED, weight=800, id="statusText"))
     parts.append(txt(1790, 900, "女声旁白 · CodeAudio 内嵌", size=18, fill=MUTED, weight=700, anchor="end"))
@@ -835,7 +813,7 @@ def build_voice():
       playhead.setAttribute('y1', 252);
       playhead.setAttribute('x2', x);
       playhead.setAttribute('y2', 344);
-      playhead.setAttribute('stroke', '#d34a32');
+      playhead.setAttribute('stroke', '{RED}');
       playhead.setAttribute('stroke-width', '3');
       window.__voiceTestTime = t;
     }}

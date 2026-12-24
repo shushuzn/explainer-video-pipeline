@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+      - name: Byte-compile tools
+        run: python -m compileall -q tools
+      - name: Schema + placeholder gate on template
+        run: |
+          python tools/schema.py
+          python - <<'PY'
+          import json, sys
+          sys.path.insert(0, "tools")
+          from placeholders import find_placeholders
+          hits = find_placeholders()
+          assert hits, "template script.json must stay a blocked placeholder template"
+          print(f"template placeholder gate blocks as expected ({len(hits)} hits)")
+          PY
+      - name: Unit tests
+        run: pytest -q

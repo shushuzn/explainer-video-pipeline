@@ -19,3 +19,4 @@ Thumbs.db
 
 # local agent panel metadata (never commit)
 agents/doubao.yaml
+.pytest_cache/

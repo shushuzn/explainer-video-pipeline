@@ -58,8 +58,15 @@ def find_placeholders(script: dict | None = None) -> list[dict]:
     """Return all placeholder findings: explicit flag plus user-visible placeholder text."""
     script = load_script() if script is None else script
     hits: list[dict] = []
-    if script.get("placeholder") is True or (script.get("activity") or {}).get("placeholder") is True:
-        hits.append({"path": "placeholder", "rule": "模板占位标记", "match": "placeholder=true", "snippet": "脚本标记为模板占位"})
+    flag = script.get("placeholder")
+    if flag is not False or (script.get("activity") or {}).get("placeholder") is True:
+        if flag is True:
+            hits.append({"path": "placeholder", "rule": "模板占位标记", "match": "placeholder=true", "snippet": "脚本标记为模板占位"})
+        elif (script.get("activity") or {}).get("placeholder") is True:
+            hits.append({"path": "activity.placeholder", "rule": "模板占位标记", "match": "activity.placeholder=true", "snippet": "活动标记为模板占位"})
+        else:
+            hits.append({"path": "placeholder", "rule": "缺少生产标记", "match": "placeholder!=false",
+                         "snippet": "生产脚本必须显式写入 \"placeholder\": false（不能缺省或使用真值）"})
     _walk(script, "", hits)
     return hits
 
@@ -74,8 +81,8 @@ def assert_no_placeholders(action: str = "进入交付", script: dict | None = N
     hits = find_placeholders(script)
     if hits:
         raise PlaceholderError(
-            f"检测到{format_hits(hits)}。禁止{action}：请替换全部占位文案并移除/关闭 "
-            "script.json 的 placeholder=true 后再运行（status 会显示 BLOCKED）。"
+            f"检测到{format_hits(hits)}。禁止{action}：请替换全部占位文案，并在生产 script.json 中"
+            "显式写入 \"placeholder\": false（模板才使用 true）后再运行（status 会显示 BLOCKED）。"
         )
 
 

@@ -15,7 +15,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from placeholders import assert_no_placeholders  # noqa: E402
-from relations import validate_layout_relation  # noqa: E402
+from schema import validate_script  # noqa: E402
 from theme import LIGHT_THEMES, get_theme  # noqa: E402
 
 
@@ -39,6 +39,7 @@ def collect_ids(path):
 def static_checks():
     script_obj = _script()
     assert_no_placeholders("通过 verify 校验或进入交付", script_obj)
+    validate_script(script_obj)
     theme_name = (script_obj.get("activity") or {}).get("theme") or "paper"
     assert theme_name in LIGHT_THEMES, f"activity.theme={theme_name!r} 不是亮色主题；只允许 {list(LIGHT_THEMES)}"
     get_theme(theme_name)  # also asserts bright background + ink contrast
@@ -53,14 +54,7 @@ def static_checks():
         if (scene["label"], scene["captions"]) != (cfg["label"], cfg["captions"]):
             mismatch.append(scene["id"])
     assert len(timeline["scenes"]) == len(script), "timeline/script scene count differs"
-    layout_types = {"hero", "cards", "split", "list", "bars", "formula", "compare", "table",
-                    "chain", "layers", "flow", "cycle", "grid", "axis", "closing"}
-    relation_errors = []
-    for cfg in script:
-        lt = (cfg.get("layout") or {}).get("type")
-        assert lt in layout_types, f"scene {cfg.get('id')} has invalid layout.type: {lt}; expected one of {sorted(layout_types)}"
-        relation_errors.extend(validate_layout_relation(cfg))
-    assert not relation_errors, "版式关系错误（并列/递进必须分清）:\n- " + "\n- ".join(relation_errors)
+    # layout.type / relation / beats / items 已由 validate_script 统一校验
 
     has_voice = VOICE_SVG.exists()
     voice_missing = []
@@ -123,6 +117,53 @@ def static_checks():
     return timeline
 
 
+def _check_scene_text_layout(page, scene, errors):
+    """Assert active-scene text stays inside the 1920x1080 safe area and visible text does not overlap."""
+    t = scene["start"] + scene["duration"] - 0.2
+    page.evaluate("(x) => window.setTime(x)", t)
+    bad = page.evaluate("""() => {
+        const out = [];
+        const panel = document.querySelector('.scene.active');
+        if (!panel) return [{kind: 'missing', text: 'active scene'}];
+        const vis = (el) => {
+            let n = el;
+            while (n && n.nodeType === 1) {
+                const cs = getComputedStyle(n);
+                if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') < 0.05) return false;
+                n = n.parentElement;
+            }
+            return true;
+        };
+        const boxes = [];
+        for (const el of panel.querySelectorAll('text')) {
+            if (!vis(el)) continue;
+            const r = el.getBoundingClientRect();
+            if (r.width < 1 || r.height < 1) continue;
+            if (r.left < 55 || r.right > 1870 || r.top < 105 || r.bottom > 890) {
+                out.push({kind: 'bounds', text: el.textContent.slice(0, 24),
+                          box: [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]});
+            }
+            boxes.push({text: el.textContent.slice(0, 18), r});
+        }
+        for (let i = 0; i < boxes.length; i++) {
+            for (let j = i + 1; j < boxes.length; j++) {
+                const a = boxes[i].r, b = boxes[j].r;
+                const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+                const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+                if (ox > 6 && oy > 8) {
+                    const minArea = Math.min(a.width * a.height, b.width * b.height);
+                    if (ox * oy > 0.35 * minArea) {
+                        out.push({kind: 'overlap', text: boxes[i].text + ' × ' + boxes[j].text});
+                    }
+                }
+            }
+        }
+        return out;
+    }""")
+    for item in bad:
+        errors.append(f"scene {scene['id']}: {item}")
+
+
 def browser_checks(timeline, full=False):
     errors = []
     code_index = json.loads((ROOT / "build" / "tracks" / "index.json").read_text(encoding="utf-8"))
@@ -137,6 +178,7 @@ def browser_checks(timeline, full=False):
         page.goto(SVG.resolve().as_uri(), wait_until="load")
         page.evaluate("document.fonts.ready.then(() => true)")
 
+        layout_errors = []
         for scene in timeline["scenes"]:
             t = scene["start"] + min(scene["duration"] * 0.5, scene["duration"] - 1)
             page.evaluate("(x) => window.setTime(x)", t)
@@ -147,6 +189,8 @@ def browser_checks(timeline, full=False):
             assert active == 1, f"scene {scene['id']} has {active} active panels"
             assert cap == expected, f"caption mismatch in {scene['id']}: {cap}"
             assert label == scene["label"], f"label mismatch in {scene['id']}: {label}"
+            _check_scene_text_layout(page, scene, layout_errors)
+        assert not layout_errors, "场景文本越界/重叠:\n- " + "\n- ".join(layout_errors[:20])
 
         main_audio = page.evaluate("""() => {
             const tracks = Array.from(document.getElementsByTagNameNS('urn:audio-mdct', 'audio'));

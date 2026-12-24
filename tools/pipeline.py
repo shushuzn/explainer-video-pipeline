@@ -35,6 +35,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from placeholders import PlaceholderError, assert_no_placeholders, find_placeholders  # noqa: E402
+from manifest import BuildManifest  # noqa: E402
 
 BUILD = ROOT / "build"
 SRC = ROOT / "src"
@@ -46,7 +47,58 @@ FRAMES = BUILD / "frames"
 PREVIEW = BUILD / "preview"
 REPORT = BUILD / "stage_report.json"
 STAGES = ["audio", "tracks", "svg", "verify", "render", "mp4", "covers", "meta"]
-DEFAULT_JOBS = max(2, os.cpu_count() or 2)
+MANIFEST = BuildManifest(ROOT)
+MEM_PER_WORKER_MB = 1200
+MAX_JOBS_CAP = 4
+
+
+def available_memory_mb():
+    try:
+        for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) // 1024
+    except Exception:
+        pass
+    return None
+
+
+def clamp_jobs(jobs):
+    """Bound parallel Chromium workers by CPU count, a hard cap and available memory."""
+    n = max(1, int(jobs or 1))
+    n = min(n, os.cpu_count() or 1, MAX_JOBS_CAP)
+    avail = available_memory_mb()
+    if avail is not None:
+        n = max(1, min(n, avail // MEM_PER_WORKER_MB))
+    return n
+
+
+DEFAULT_JOBS = clamp_jobs(os.cpu_count() or 2)
+
+
+def _stage_files():
+    """Input file lists per stage (content hashed by BuildManifest)."""
+    script = ROOT / "script.json"
+    tools = ROOT / "tools"
+    timeline_p = BUILD / "timeline.json"
+    mix = BUILD / "mix.wav"
+    tracks_idx = BUILD / "tracks" / "index.json"
+    wav = BUILD / "svg_audio.wav"
+    anim = SRC / "anim.js"
+    voice = SRC / "voice_test.svg"
+    return {
+        "audio": [script, tools / "audio.py"],
+        "tracks": [mix, timeline_p, tools / "codeaudio.py"],
+        "svg": [script, timeline_p, tracks_idx, tools / "visuals.py", tools / "theme.py",
+                tools / "relations.py", tools / "schema.py", tools / "svgkit.py",
+                ROOT / "script.schema.json", anim, tools / "codeaudio.py"],
+        "verify": [script, SVG, voice, timeline_p, tracks_idx, anim, tools / "checks.py",
+                   tools / "placeholders.py", tools / "schema.py", tools / "relations.py",
+                   tools / "theme.py", ROOT / "script.schema.json"],
+        "render": [SVG, timeline_p, anim, tools / "pipeline.py"],
+        "mp4": [wav, FRAMES / ".stamp.json", tools / "pipeline.py"],
+        "covers": [script, tools / "covers.py", tools / "theme.py", tools / "svgkit.py",
+                   tools / "schema.py", ROOT / "script.schema.json"],
+    }
 
 
 def log(stage, status, **extra):
@@ -73,14 +125,17 @@ def total_frames():
 # ---------------------------------------------------------------- stages
 def stage_audio(force=False):
     t0 = time.time()
-    script = ROOT / "script.json"
-    if (not force and TIMELINE.exists() and (BUILD / "mix.wav").exists()
-            and TIMELINE.stat().st_mtime >= script.stat().st_mtime):
-        log("audio", "skip", seconds=0.0)
-        record("audio", status="skip", seconds=0.0)
-        return
+    inputs = _stage_files()["audio"]
+    outputs = [TIMELINE, BUILD / "mix.wav"]
+    if not force:
+        ok, why = MANIFEST.fresh("audio", inputs, outputs)
+        if ok:
+            log("audio", "skip", seconds=0.0, why=why)
+            record("audio", status="skip", seconds=0.0)
+            return
     import audio
     summary = audio.run() or {}
+    MANIFEST.mark("audio", inputs, outputs)
     sec = round(time.time() - t0, 1)
     log("audio", "ok", seconds=sec, **{k: v for k, v in summary.items() if k != "wav"})
     record("audio", status="ok", seconds=sec, **{k: v for k, v in summary.items() if k != "wav"})
@@ -88,8 +143,18 @@ def stage_audio(force=False):
 
 def stage_tracks(force=False):
     t0 = time.time()
+    inputs = _stage_files()["tracks"]
+    idx_path = BUILD / "tracks" / "index.json"
+    if not force:
+        ok, why = MANIFEST.fresh("tracks", inputs, [idx_path])
+        if ok:
+            ix = json.loads(idx_path.read_text(encoding="utf-8"))
+            log("tracks", "skip", seconds=0.0, why=why, tracks=len(ix["tracks"]))
+            record("tracks", status="skip", seconds=0.0, tracks=len(ix["tracks"]))
+            return
     import codeaudio
-    index = codeaudio.build_tracks(ROOT, force=force)
+    index = codeaudio.build_tracks(ROOT, force=True)
+    MANIFEST.mark("tracks", inputs, [idx_path])
     info = {"tracks": len(index["tracks"]), "duration": index["total_duration"], "bytes": index["total_bytes"],
             "snr_min": min(t["snr_db"] for t in index["tracks"]), "snr_max": max(t["snr_db"] for t in index["tracks"])}
     sec = round(time.time() - t0, 1)
@@ -99,17 +164,38 @@ def stage_tracks(force=False):
 
 def stage_svg(force=False, with_voice_test=False):
     t0 = time.time()
+    inputs = _stage_files()["svg"]
+    outputs = [SVG] + ([SRC / "voice_test.svg"] if with_voice_test else [])
+    if not force:
+        # When voice-test SVG is not requested, accept whatever output set was recorded
+        # (main SVG only, or main SVG + voice_test.svg).
+        ok, why = MANIFEST.fresh("svg", inputs, outputs if with_voice_test else None)
+        if ok:
+            info = {p.name: p.stat().st_size for p in outputs if p.exists()}
+            log("svg", "skip", seconds=0.0, why=why, files=info)
+            record("svg", status="skip", seconds=0.0, files=info)
+            return
     import visuals
     visuals.build(with_voice_test=with_voice_test)
+    MANIFEST.mark("svg", inputs, outputs)
     info = {p.name: p.stat().st_size for p in (SVG, SRC / "voice_test.svg") if p.exists()}
     sec = round(time.time() - t0, 1)
     log("svg", "ok", seconds=sec, files=info)
     record("svg", status="ok", seconds=sec, files=info)
 
 
-def stage_verify(level="default"):
+def stage_verify(level="default", force=False):
+    inputs = _stage_files()["verify"]
+    wav = BUILD / "svg_audio.wav"
+    if not force:
+        ok, why = MANIFEST.fresh("verify", inputs, [wav])
+        if ok:
+            log("verify", "skip", seconds=0.0, why=why)
+            record("verify", status="skip", seconds=0.0)
+            return
     import checks
     report = checks.run(level=level)
+    MANIFEST.mark("verify", inputs, [wav])
     log("verify", "ok", **{k: v for k, v in report.items() if k != "status"})
     record("verify", status="ok", **{k: v for k, v in report.items() if k != "status"})
 
@@ -288,7 +374,11 @@ def stage_render(jobs=DEFAULT_JOBS, force=False, only_scenes=None):
             if any(FRAMES.glob("frame_*.*")):
                 log("render", "invalidate", why=why)
                 force = True
-        jobs = max(1, int(jobs or DEFAULT_JOBS))
+        requested = max(1, int(jobs or DEFAULT_JOBS))
+        jobs = clamp_jobs(requested)
+        if jobs != requested:
+            log("render", "jobs_clamped", requested=requested, jobs=jobs,
+                available_mb=available_memory_mb(), per_worker_mb=MEM_PER_WORKER_MB)
         per = math.ceil(total / jobs)
         ranges = [(j * per, min(total, (j + 1) * per)) for j in range(jobs) if j * per < total]
         target = total
@@ -336,14 +426,12 @@ def _mp4_current(dst, tl):
     audio_wav = BUILD / "svg_audio.wav"
     if not audio_wav.exists():
         return False, "no svg_audio.wav"
-    m = dst.stat().st_mtime
-    if m < audio_wav.stat().st_mtime:
-        return False, "audio newer"
     ok, why = frames_current()
     if not ok:
         return False, f"frames: {why}"
-    if m < STAMP.stat().st_mtime:
-        return False, "frames newer"
+    ok, why = MANIFEST.fresh("mp4", _stage_files()["mp4"], [dst])
+    if not ok:
+        return False, f"manifest: {why}"
     probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(dst)],
                            capture_output=True, text=True)
     try:
@@ -404,6 +492,7 @@ def stage_mp4(force=False):
     info = {"file": str(dst.relative_to(ROOT)), "duration": round(dur, 3), "bytes": int(probe["format"]["size"]),
             "video": f"{v['codec_name']} {v['width']}x{v['height']}@{round(vfps, 3)}",
             "audio": f"{a['codec_name']} {a['sample_rate']}Hz"}
+    MANIFEST.mark("mp4", _stage_files()["mp4"], [dst])
     sec = round(time.time() - t0, 1)
     log("mp4", "ok", seconds=sec, **info)
     record("mp4", status="ok", seconds=sec, **info)
@@ -413,12 +502,22 @@ def stage_covers(force=False):
     assert_no_placeholders("生成交付封面")
     from PIL import Image
     t0 = time.time()
+    inputs = _stage_files()["covers"]
+    outputs = [OUT / "cover_16x9.png", OUT / "cover_4x3.png", OUT / "cover.png"]
+    if not force:
+        ok, why = MANIFEST.fresh("covers", inputs, outputs)
+        if ok:
+            info = {p.name: p.stat().st_size for p in outputs}
+            log("covers", "skip", seconds=0.0, why=why, files=info)
+            record("covers", status="skip", seconds=0.0, files=info)
+            return
     import covers
     covers.main()
     expect = {"cover_16x9.png": (1920, 1080), "cover_4x3.png": (1600, 1200), "cover.png": (1920, 1080)}
     for name, (w, h) in expect.items():
         im = Image.open(OUT / name)
         assert im.format == "PNG" and im.size == (w, h), (name, im.format, im.size)
+    MANIFEST.mark("covers", inputs, outputs)
     info = {n: (OUT / n).stat().st_size for n in expect}
     sec = round(time.time() - t0, 1)
     log("covers", "ok", seconds=sec, files=info)
@@ -653,26 +752,28 @@ def stage_status():
         rows.append(("script.json 占位符", "ok", "0 处"))
     have_tl = TIMELINE.exists()
     tl = timeline() if have_tl else None
+    files_in = _stage_files()
     if have_tl:
-        fresh = TIMELINE.stat().st_mtime >= script.stat().st_mtime
+        fresh, why = MANIFEST.fresh("audio", files_in["audio"], None)
         rows.append(("build/timeline.json", "ok" if fresh else "STALE",
-                     f"{tl['total']:.2f}s / {len(tl['scenes'])} scenes" + ("" if fresh else " (script.json newer)")))
+                     f"{tl['total']:.2f}s / {len(tl['scenes'])} scenes" + ("" if fresh else f" (manifest: {why})")))
         mix = BUILD / "mix.wav"
         if mix.exists():
-            fresh = mix.stat().st_mtime >= script.stat().st_mtime
-            rows.append(("build/mix.wav", "ok" if fresh else "STALE", sz(mix)))
+            fresh, why = MANIFEST.fresh("audio", files_in["audio"], None)
+            rows.append(("build/mix.wav", "ok" if fresh else "STALE", sz(mix) + ("" if fresh else f" ({why})")))
         idx = BUILD / "tracks" / "index.json"
         if idx.exists():
             ix = json.loads(idx.read_text(encoding="utf-8"))
-            fresh = idx.stat().st_mtime >= (BUILD / "mix.wav").stat().st_mtime
-            rows.append(("build/tracks", "ok" if fresh else "STALE", f"{len(ix['tracks'])} tracks, {ix['total_bytes'] / 1e6:.1f} MB"))
+            fresh, why = MANIFEST.fresh("tracks", files_in["tracks"], None)
+            rows.append(("build/tracks", "ok" if fresh else "STALE",
+                         f"{len(ix['tracks'])} tracks, {ix['total_bytes'] / 1e6:.1f} MB" + ("" if fresh else f" ({why})")))
         if SVG.exists():
-            fresh = SVG.stat().st_mtime >= TIMELINE.stat().st_mtime
-            rows.append((f"src/{_slug}.svg", "ok" if fresh else "STALE", sz(SVG)))
+            fresh, why = MANIFEST.fresh("svg", files_in["svg"], None)
+            rows.append((f"src/{_slug}.svg", "ok" if fresh else "STALE", sz(SVG) + ("" if fresh else f" ({why})")))
         wav = BUILD / "svg_audio.wav"
         if wav.exists():
-            fresh = SVG.exists() and wav.stat().st_mtime >= SVG.stat().st_mtime
-            rows.append(("build/svg_audio.wav", "ok" if fresh else "STALE", sz(wav)))
+            fresh, why = MANIFEST.fresh("verify", files_in["verify"], None)
+            rows.append(("build/svg_audio.wav", "ok" if fresh else "STALE", sz(wav) + ("" if fresh else f" ({why})")))
         ok, why = frames_current()
         rows.append(("build/frames", "ok" if ok else "STALE", why))
         dst = OUT / "final.mp4"
@@ -683,8 +784,14 @@ def stage_status():
             rows.append(("output/final.mp4", "ok" if ok else "STALE", f"{why}, {sz(dst)}" if dst.exists() else why))
         for name in ("cover_16x9.png", "cover_4x3.png"):
             pth = OUT / name
-            state = "BLOCKED" if ph_hits else ("ok" if pth.exists() else "MISSING")
-            rows.append((f"output/{name}", state, "占位脚本禁止交付" if ph_hits else (sz(pth) if pth.exists() else "-")))
+            if ph_hits:
+                state, detail = "BLOCKED", "占位脚本禁止交付"
+            elif not pth.exists():
+                state, detail = "MISSING", "-"
+            else:
+                ok, why = MANIFEST.fresh("covers", files_in["covers"], None)
+                state, detail = ("ok" if ok else "STALE"), sz(pth) + ("" if ok else f" ({why})")
+            rows.append((f"output/{name}", state, detail))
         act = json.loads((ROOT / "script.json").read_text(encoding="utf-8")).get("activity", {})
         raw = (act.get("intro") or "").strip()
         eff = intro_for_publish(act)
@@ -697,7 +804,7 @@ def stage_status():
     for name, state, detail in rows:
         print(f"  {name:24s} {state:9s} {detail}")
     if ph_hits:
-        print("\n  交付门禁：BLOCKED — script.json 仍有占位符，禁止说视频制作完成；请先替换全部占位内容并移除 placeholder=true。")
+        print("\n  交付门禁：BLOCKED — script.json 仍有占位符或缺少显式 placeholder:false，禁止说视频制作完成；请替换全部占位内容并显式写入 \"placeholder\": false。")
     else:
         print("\n  交付门禁：ok — 未检测到占位符，可通过 verify 后交付。")
     if REPORT.exists():
@@ -715,7 +822,7 @@ def stage_all(args):
     stage_audio(force=args.force)
     stage_tracks(force=args.force)
     stage_svg(force=args.force, with_voice_test=args.with_voice_test)
-    stage_verify(level="full" if args.with_voice_test else "default")
+    stage_verify(level="full" if args.with_voice_test else "default", force=args.force)
     stage_render(jobs=args.jobs, force=args.force)
     stage_mp4(force=args.force)
     stage_covers(force=args.force)
@@ -768,10 +875,10 @@ def main():
             "audio": lambda: stage_audio(force=args.force),
             "tracks": lambda: stage_tracks(force=args.force),
             "svg": lambda: stage_svg(force=args.force, with_voice_test=args.with_voice_test),
-            "verify": lambda: stage_verify(level=args.level),
+            "verify": lambda: stage_verify(level=args.level, force=True),
             "render": lambda: stage_render(jobs=args.jobs, force=args.force, only_scenes=only),
             "mp4": lambda: stage_mp4(force=args.force),
-            "covers": lambda: stage_covers(force=args.force),
+            "covers": lambda: stage_covers(force=True),
             "meta": lambda: stage_meta(force=args.force),
             "preview": lambda: stage_preview(force=args.force),
             "doctor": lambda: stage_doctor(),
