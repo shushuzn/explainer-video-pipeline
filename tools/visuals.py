@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import codeaudio  # noqa: E402
 from theme import get_theme  # noqa: E402
-from relations import RELATION_LABELS, assert_layout_relations  # noqa: E402
+from relations import assert_layout_relations  # noqa: E402
 from schema import validate_script  # noqa: E402
 from svgkit import esc as _esc, estimate_text_width as _text_w, wrap_text as _wrap  # noqa: E402
 
@@ -245,11 +245,6 @@ def build_main():
         typ = L.get("type", "cards")
         keys = list(sc.get("beats", {}).keys()) or ["a"]
         s = kicker(110, 168, L.get("kicker", sc.get("label", "")))
-        rel = (L.get("relation") or "").strip()
-        if typ != "hero" and rel in RELATION_LABELS:
-            # Make the relationship explicit on screen: 并列 / 递进 / 层级 / ...
-            s += rect(1538, 144, 262, 46, 23, WHITE, RULE, 1.4)
-            s += txt(1669, 168, f"关系 · {RELATION_LABELS[rel]}", 22, INK2, 900, "middle")
         accent = ACCENTS[i % len(ACCENTS)]
 
         if typ == "hero":

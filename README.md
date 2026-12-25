@@ -56,7 +56,7 @@ python3 tools/pipeline.py verify --level full     # 再加语音测试页播放/
 
 ### 关系语义：并列 vs 递进（必填，强校验）
 
-**每个非 `hero` 场景都必须写 `layout.relation`**，且必须与版式语义匹配；`verify` 和 `svg` 阶段会拒绝不匹配的组合。`render_scene` 会在画面右上角显示「关系 · 并列 / 递进 / 层级 …」徽章，避免把并列因素画成先后步骤。
+**每个非 `hero` 场景都必须写 `layout.relation`**，且必须与版式语义匹配；`verify` 和 `svg` 阶段会拒绝不匹配的组合。`layout.relation` 只作为语义门禁与版式选择约束，不在画面右上角显示关系徽章。
 
 | `layout.type` | 允许的 `layout.relation` | 适用内容 | 画面模板 |
 | --- | --- | --- | --- |
